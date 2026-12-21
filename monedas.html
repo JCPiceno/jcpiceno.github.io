@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monedas falsas</title>
+<style>
+:root{--bg:#f6f5f1;--fg:#222;--card:#fff;--zone:#ecebe5;--line:#9995;--acc:#2a6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1c1a;--fg:#eee;--card:#2a2a28;--zone:#333330}}
+html,body{margin:0}body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;padding:12px}
+.wrap{max-width:640px;margin:auto}
+h1{font-size:20px;margin:4px 0 8px}
+button,select{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #8888;background:var(--card);color:var(--fg);cursor:pointer}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+#desc{margin:6px 0;line-height:1.4}
+#stat{font-weight:700;margin:6px 0}
+.scale{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.plate{background:var(--zone);border:2px solid var(--line);border-radius:10px;min-height:96px;padding:6px;transition:transform .5s}
+.plate h3,.table h3{font-size:12px;margin:0 0 6px;opacity:.75;font-weight:600}
+.table{background:var(--zone);border:2px dashed var(--line);border-radius:10px;padding:6px;min-height:60px}
+.z{display:flex;flex-wrap:wrap;gap:6px}
+.coin{width:38px;height:38px;border-radius:50%;border:2px solid #8a6d1a;background:radial-gradient(circle at 35% 30%,#f3d675,#c9a227);color:#3a2d00;font-weight:700;padding:0;font-size:14px}
+.coin.fake{outline:4px solid #e22;outline-offset:1px}
+.ans{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+#msg{min-height:1.4em;font-weight:700;margin:6px 0}
+#hist{padding-left:20px;margin:6px 0;font-size:14px}
+small{opacity:.75}
+</style></head><body><div class="wrap">
+<h1>Monedas falsas y balanza</h1>
+<div class="bar"><select id="lv"></select><button id="new">Nuevo problema</button><button id="clr">Vaciar balanza</button></div>
+<div id="desc"></div>
+<div id="stat"></div>
+<div class="scale"><div class="plate" id="pl"><h3>Platillo izquierdo</h3><div class="z" id="zl"></div></div><div class="plate" id="pr"><h3>Platillo derecho</h3><div class="z" id="zr"></div></div></div>
+<div class="table"><h3>Mesa (toca una moneda para pasarla: mesa → izquierdo → derecho → mesa)</h3><div class="z" id="zt"></div></div>
+<div class="bar"><button id="weigh">⚖️ Pesar</button></div>
+<div id="msg"></div>
+<div class="ans"><b>Mi respuesta:</b> La moneda falsa es la <select id="sc"></select><span id="wt"> y es <select id="sw"><option value="h">más pesada</option><option value="l">más ligera</option></select></span><button id="go">Responder</button><button id="giveup">Ver solución</button></div>
+<b>Pesadas realizadas</b><ol id="hist"></ol>
+<small>Tienes un número limitado de pesadas. Pon el mismo número de monedas en cada platillo.</small>
+</div>
+<script>
+const LV=[
+ {n:9,t:'l',max:2,txt:'9 monedas, una es falsa y pesa menos. Tienes 2 pesadas. Descubre cuál es.'},
+ {n:12,t:'a',max:3,full:true,txt:'12 monedas, una es falsa y pesa distinto (no sabes si más o menos). Tienes 3 pesadas. Descubre cuál es y si pesa más o menos.'},
+ {n:27,t:'l',max:3,txt:'27 monedas, una es falsa y pesa menos. Tienes 3 pesadas. Descubre cuál es.'},
+ {n:13,t:'a',max:3,txt:'13 monedas, una es falsa y pesa distinto (no sabes si más o menos). Tienes 3 pesadas. Solo debes decir cuál es; no necesitas saber si pesa más o menos.'}
+];
+const $=id=>document.getElementById(id);
+LV.forEach((l,i)=>{const o=document.createElement('option');o.value=i;o.textContent='Nivel '+(i+1)+' · '+l.n+' monedas / '+l.max+' pesadas';$('lv').appendChild(o)});
+let L,fake,heavy,pos,used,over,hist;
+function start(){
+  L=LV[+$('lv').value];fake=Math.floor(Math.random()*L.n);
+  heavy=L.t==='a'?Math.random()<.5:false;
+  pos=Array(L.n).fill(0);used=0;over=false;hist=[];
+  $('desc').textContent=L.txt;$('msg').textContent='';$('hist').innerHTML='';
+  $('wt').style.display=L.full?'':'none';
+  $('sc').innerHTML='';for(let i=0;i<L.n;i++){const o=document.createElement('option');o.value=i;o.textContent=i+1;$('sc').appendChild(o)}
+  tilt(0);render();
+}
+function render(){
+  for(const z of ['zl','zr','zt'])$(z).innerHTML='';
+  for(let i=0;i<L.n;i++){
+    const b=document.createElement('button');b.className='coin'+(over&&i===fake?' fake':'');b.textContent=i+1;
+    b.onclick=()=>{if(over)return;pos[i]=(pos[i]+1)%3;tilt(0);render()};
+    $(['zt','zl','zr'][pos[i]]).appendChild(b);
+  }
+  $('stat').textContent='Pesadas usadas: '+used+' de '+L.max+'  ·  Quedan '+(L.max-used);
+}
+function tilt(d){ // d>0: izquierdo pesa más
+  $('pl').style.transform='translateY('+(d>0?14:d<0?-14:0)+'px)';
+  $('pr').style.transform='translateY('+(d<0?14:d>0?-14:0)+'px)';
+}
+const list=a=>a.map(i=>i+1).join(', ');
+$('weigh').onclick=()=>{
+  if(over)return;
+  const l=[],r=[];pos.forEach((p,i)=>{if(p===1)l.push(i);if(p===2)r.push(i)});
+  if(!l.length||l.length!==r.length){$('msg').textContent='Pon la misma cantidad de monedas (al menos una) en cada platillo.';return}
+  if(used>=L.max){$('msg').textContent='Ya no te quedan pesadas. Responde con lo que sabes.';return}
+  const w=i=>i===fake?(heavy?1.2:0.8):1;
+  const d=l.reduce((s,i)=>s+w(i),0)-r.reduce((s,i)=>s+w(i),0);
+  const res=Math.abs(d)<1e-9?0:d>0?1:-1;
+  tilt(res);used++;
+  const txt=res===0?'Equilibrio':res>0?'Pesa más el platillo izquierdo':'Pesa más el platillo derecho';
+  hist.push('['+list(l)+'] contra ['+list(r)+'] → '+txt);
+  $('hist').innerHTML=hist.map(h=>'<li>'+h+'</li>').join('');
+  $('msg').textContent=txt+'.';
+  $('stat').textContent='Pesadas usadas: '+used+' de '+L.max+'  ·  Quedan '+(L.max-used);
+};
+$('clr').onclick=()=>{if(over)return;pos.fill(0);tilt(0);render()};
+$('go').onclick=()=>{
+  if(over)return;
+  const c=+$('sc').value,h=$('sw').value==='h';
+  const ok=c===fake&&(!L.full||h===heavy);
+  over=true;render();
+  const real=(fake+1)+(L.t==='a'?(heavy?' (más pesada)':' (más ligera)'):'');
+  $('msg').textContent=ok?'¡Correcto! Lo lograste en '+used+' pesada(s). 🎉':'No es correcto. La moneda falsa era la '+real+'.';
+};
+$('giveup').onclick=()=>{if(over)return;over=true;render();$('msg').textContent='La moneda falsa era la '+(fake+1)+(L.t==='a'?(heavy?' (más pesada)':' (más ligera)'):'')+'.'};
+$('new').onclick=start;$('lv').onchange=start;
+start();
+</script></body></html>

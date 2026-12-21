@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sudoku Killer Experto</title>
+<style>
+:root{--bg:#f6f5f1;--fg:#222;--card:#fff;--sel:#cfe3ff;--bad:#ffd0d0;--mut:#777;--line:#bbb;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1c1a;--fg:#eee;--card:#2a2a28;--sel:#2c4a73;--bad:#6b2a2a;--mut:#aaa;--line:#555}}
+html,body{margin:0}body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;padding:12px}
+.wrap{max-width:520px;margin:auto}
+h1{font-size:20px;margin:4px 0 8px}
+button,input{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #8888;background:var(--card);color:var(--fg);cursor:pointer}
+input{width:90px;cursor:text}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+svg{width:100%;height:auto;display:block;background:var(--card);border-radius:6px;touch-action:manipulation;user-select:none}
+.pad{display:grid;grid-template-columns:repeat(9,1fr);gap:5px;margin:10px 0}
+.pad button{padding:10px 0;font-size:18px}
+#msg{min-height:1.4em;font-weight:700;margin:6px 0}
+.on{background:var(--sel)}
+small{opacity:.75}
+</style></head><body><div class="wrap">
+<h1>Sudoku Killer · Experto</h1>
+<div class="bar">Problema nº <input id="num" type="number" min="1" value="1"><button id="go">Generar</button><button id="rnd">Aleatorio</button></div>
+<div id="info"></div>
+<svg id="bd" viewBox="0 0 900 900"></svg>
+<div class="pad" id="pad"></div>
+<div class="bar"><button id="nm">✏️ Notas: no</button><button id="del">Borrar</button><button id="chk">Verificar</button><button id="hint">Revelar casilla</button></div>
+<div id="msg"></div>
+<small>Reglas: completa la cuadrícula con dígitos del 1 al 9 sin repetir en filas, columnas ni cuadros de 3×3. Los dígitos de cada jaula (línea punteada) no se repiten y deben sumar el número pequeño de su esquina. Un mismo número de problema da siempre el mismo tablero: útil para trabajar en grupo.</small>
+</div>
+<script>
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function shuffle(a,R){for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function nbrs(i){const r=(i/9)|0,c=i%9,o=[];if(r>0)o.push(i-9);if(r<8)o.push(i+9);if(c>0)o.push(i-1);if(c<8)o.push(i+1);return o}
+function fullGrid(R){
+  const g=new Int8Array(81),ru=new Int16Array(9),cu=new Int16Array(9),bu=new Int16Array(9);
+  function rec(i){
+    if(i===81)return true;
+    const r=(i/9)|0,c=i%9,b=((r/3)|0)*3+((c/3)|0);
+    for(const d of shuffle([1,2,3,4,5,6,7,8,9],R)){
+      const m=1<<(d-1);if((ru[r]|cu[c]|bu[b])&m)continue;
+      g[i]=d;ru[r]|=m;cu[c]|=m;bu[b]|=m;
+      if(rec(i+1))return true;
+      ru[r]&=~m;cu[c]&=~m;bu[b]&=~m;g[i]=0;
+    }
+    return false;
+  }
+  rec(0);return g;
+}
+// Compacta los n\u00fameros de jaula y calcula sumas
+function build(cageOf,sol){
+  const map=new Map(),co=new Int16Array(81),cages=[];
+  for(let i=0;i<81;i++){
+    const k=cageOf[i];
+    if(!map.has(k)){map.set(k,cages.length);cages.push({cells:[],sum:0})}
+    const j=map.get(k);co[i]=j;cages[j].cells.push(i);cages[j].sum+=sol[i];
+  }
+  return {cageOf:co,cages};
+}
+const MINS=[0,1,3,6,10,15,21,28,36,45],MAXS=[0,9,17,24,30,35,39,42,44,45];
+const pc=m=>{let n=0;while(m){m&=m-1;n++}return n};
+let NODES=0; // contador global de nodos (determinista)
+function countSol(P,limit,cap){
+  const {cageOf,cages}=P;
+  const g=new Int8Array(81),ru=new Int16Array(9),cu=new Int16Array(9),bu=new Int16Array(9);
+  const kU=new Int16Array(cages.length),kS=cages.map(c=>c.sum),kR=cages.map(c=>c.cells.length);
+  const sols=[];let n=0,nodes=0,abort=false;
+  function cand(i){
+    const r=(i/9)|0,c=i%9,b=((r/3)|0)*3+((c/3)|0),k=cageOf[i];
+    const m=~(ru[r]|cu[c]|bu[b]|kU[k])&511,rem=kR[k],s=kS[k];
+    if(rem===1)return(s>=1&&s<=9)?(m&(1<<(s-1))):0;
+    let out=0;
+    for(let d=1;d<=9;d++)if(m&(1<<(d-1))){const t=s-d;if(t>=MINS[rem-1]&&t<=MAXS[rem-1])out|=1<<(d-1)}
+    return out;
+  }
+  function rec(filled){
+    if(abort)return;
+    if(filled===81){n++;sols.push(Int8Array.from(g));if(n>=limit)abort=true;return}
+    if(++nodes>cap){abort=true;return}
+    let best=-1,bm=0,bc=10;
+    for(let i=0;i<81;i++)if(!g[i]){const m=cand(i),p=pc(m);if(p<bc){bc=p;best=i;bm=m;if(p<=1)break}}
+    if(bc===0)return;
+    const r=(best/9)|0,c=best%9,b=((r/3)|0)*3+((c/3)|0),k=cageOf[best];
+    for(let d=1;d<=9;d++){
+      const m=1<<(d-1);if(!(bm&m))continue;
+      g[best]=d;ru[r]|=m;cu[c]|=m;bu[b]|=m;kU[k]|=m;kS[k]-=d;kR[k]--;
+      rec(filled+1);
+      g[best]=0;ru[r]&=~m;cu[c]&=~m;bu[b]&=~m;kU[k]&=~m;kS[k]+=d;kR[k]++;
+      if(abort)return;
+    }
+  }
+  rec(0);NODES+=nodes;
+  return {n,sols,capped:n<limit&&nodes>cap};
+}
+function makeCages(sol,R){
+  const co=new Int16Array(81).fill(-1);let k=0;
+  for(const s of shuffle([...Array(81).keys()],R)){
+    if(co[s]>=0)continue;
+    const target=2+Math.floor(R()*3),cells=[s];let used=1<<(sol[s]-1);co[s]=k;
+    while(cells.length<target){
+      const o=[];for(const c of cells)for(const x of nbrs(c))if(co[x]<0&&!(used&(1<<(sol[x]-1))))o.push(x);
+      if(!o.length)break;
+      const x=o[Math.floor(R()*o.length)];co[x]=k;cells.push(x);used|=1<<(sol[x]-1);
+    }
+    k++;
+  }
+  return co;
+}
+const BUDGET=1500000,CAP=40000,MAXSIZE=5;
+function generate(seed){
+  const R=rng(seed),sol=fullGrid(R);
+  let co=makeCages(sol,R),next=1000;
+  NODES=0;
+  // Fase 1: lograr soluci\u00f3n \u00fanica
+  for(let it=0;it<300;it++){
+    const P=build(co,sol),r=countSol(P,2,200000);
+    if(r.n===1&&!r.capped)break;
+    let cell;
+    if(r.n>=2){const diff=[];for(let i=0;i<81;i++)if(r.sols[0][i]!==r.sols[1][i])diff.push(i);cell=diff[Math.floor(R()*diff.length)]}
+    else cell=Math.floor(R()*81);
+    co[cell]=next++;
+  }
+  // Fase 2: fusionar jaulas mientras la soluci\u00f3n siga siendo \u00fanica (m\u00e1s dif\u00edcil)
+  NODES=0;
+  for(let pass=0;pass<3&&NODES<BUDGET;pass++){
+    let P=build(co,sol);co=P.cageOf;
+    const order=shuffle(P.cages.map((_,i)=>i),R);
+    for(const a of order){
+      if(NODES>=BUDGET)break;
+      const cur=build(co,sol);
+      const ca=co[P.cages[a].cells[0]],cellsA=[];for(let i=0;i<81;i++)if(co[i]===ca)cellsA.push(i);
+      if(!cellsA.length)continue;
+      const nbCages=new Set();for(const c of cellsA)for(const x of nbrs(c))if(co[x]!==ca)nbCages.add(co[x]);
+      for(const b of shuffle([...nbCages],R)){
+        const cellsB=[];for(let i=0;i<81;i++)if(co[i]===b)cellsB.push(i);
+        if(cellsA.length+cellsB.length>MAXSIZE)continue;
+        let ma=0,mb=0;cellsA.forEach(i=>ma|=1<<(sol[i]-1));cellsB.forEach(i=>mb|=1<<(sol[i]-1));
+        if(ma&mb)continue;
+        const old=co.slice();cellsB.forEach(i=>co[i]=ca);
+        const r=countSol(build(co,sol),2,CAP);
+        if(r.n===1&&!r.capped)break;
+        co=old;
+      }
+    }
+  }
+  const P=build(co,sol);
+  return {sol:Array.from(sol),cageOf:Array.from(P.cageOf),sums:P.cages.map(c=>c.sum),sizes:P.cages.map(c=>c.cells.length)};
+}
+
+
+const $=id=>document.getElementById(id);
+function puzzle(n){let best=null;for(let a=0;a<2;a++){const p=generate(n*7919+a),g=p.sizes.filter(z=>z===1).length;if(!best||g<best.g)best={p,g};if(g<=3)break}return best.p}
+let P,vals,notes,given,sel=-1,nm=false,bad=new Set(),busy=false;
+function load(n){
+  if(busy)return;busy=true;$('msg').textContent='Generando el problema… (puede tardar unos segundos)';
+  setTimeout(()=>{
+    P=puzzle(n);vals=Array(81).fill(0);notes=Array(81).fill(0);given=Array(81).fill(false);bad=new Set();sel=-1;
+    P.cageOf.forEach((k,i)=>{if(P.sizes[k]===1){vals[i]=P.sol[i];given[i]=true}});
+    $('info').textContent='Problema '+n+' · '+P.sums.length+' jaulas · '+given.filter(x=>x).length+' casillas dadas';
+    $('msg').textContent='';busy=false;draw();
+  },30);
+}
+const same=(i,j)=>j>=0&&j<81&&P.cageOf[i]===P.cageOf[j];
+function at(r,c){return r<0||r>8||c<0||c>8?-1:r*9+c}
+function draw(){
+  let s='';
+  for(let i=0;i<81;i++){
+    const r=(i/9)|0,c=i%9,x=c*100,y=r*100;
+    s+='<rect x="'+x+'" y="'+y+'" width="100" height="100" fill="'+(bad.has(i)?'var(--bad)':i===sel?'var(--sel)':'transparent')+'" data-i="'+i+'"/>';
+  }
+  for(let k=1;k<9;k++){const w=k%3?1:4;s+='<path d="M'+k*100+' 0V900M0 '+k*100+'H900" stroke="'+(k%3?'var(--line)':'var(--fg)')+'" stroke-width="'+w+'"/>'}
+  s+='<rect x="2" y="2" width="896" height="896" fill="none" stroke="var(--fg)" stroke-width="4"/>';
+  const seen=new Set();
+  for(let i=0;i<81;i++){
+    const r=(i/9)|0,c=i%9,cx=c*100+50,cy=r*100+50,k=P.cageOf[i];
+    for(const [dr,dc] of [[-1,0],[0,1],[1,0],[0,-1]]){
+      const nb=at(r+dr,c+dc);if(nb>=0&&same(i,nb))continue;
+      const ar=dc?1:0,ac=dr?1:0,e=[];
+      for(const sg of [-1,1]){
+        const p=at(r+ar*sg,c+ac*sg);
+        const cont=p>=0&&same(i,p)&&!(at((p/9|0)+dr,p%9+dc)>=0&&same(p,at((p/9|0)+dr,p%9+dc)));
+        e.push(sg*(cont?50:43));
+      }
+      const bx=cx+dc*43,by=cy+dr*43;
+      s+='<path d="M'+(bx+ac*e[0])+' '+(by+ar*e[0])+'L'+(bx+ac*e[1])+' '+(by+ar*e[1])+'" stroke="var(--fg)" stroke-width="2" stroke-dasharray="7 5" fill="none"/>';
+    }
+    if(!seen.has(k)){seen.add(k);s+='<text x="'+(c*100+11)+'" y="'+(r*100+28)+'" font-size="24" fill="var(--fg)" font-weight="600">'+P.sums[k]+'</text>'}
+    if(vals[i])s+='<text x="'+cx+'" y="'+(cy+20)+'" text-anchor="middle" font-size="58" fill="'+(given[i]?'var(--fg)':'#2a6fdb')+'" font-weight="'+(given[i]?700:400)+'">'+vals[i]+'</text>';
+    else if(notes[i]){
+      for(let d=1;d<=9;d++)if(notes[i]&(1<<(d-1)))s+='<text x="'+(c*100+25+((d-1)%3)*25)+'" y="'+(r*100+48+(((d-1)/3)|0)*22)+'" text-anchor="middle" font-size="20" fill="var(--mut)">'+d+'</text>';
+    }
+  }
+  $('bd').innerHTML=s;
+}
+function put(d){
+  if(sel<0||given[sel]||busy)return;
+  if(d===0){vals[sel]=0;notes[sel]=0}
+  else if(nm&&!vals[sel])notes[sel]^=1<<(d-1);
+  else{vals[sel]=vals[sel]===d?0:d;notes[sel]=0}
+  bad=new Set();$('msg').textContent='';draw();
+}
+function conflicts(){
+  const b=new Set(),grp=[];
+  for(let k=0;k<9;k++){
+    const row=[],col=[],box=[];
+    for(let j=0;j<9;j++){row.push(k*9+j);col.push(j*9+k);box.push(((k/3|0)*3+(j/3|0))*9+(k%3)*3+(j%3))}
+    grp.push(row,col,box);
+  }
+  P.sums.forEach((_,k)=>grp.push(P.cageOf.map((c,i)=>c===k?i:-1).filter(i=>i>=0)));
+  for(const g of grp){
+    const m={};g.forEach(i=>{if(vals[i])(m[vals[i]]=m[vals[i]]||[]).push(i)});
+    for(const d in m)if(m[d].length>1)m[d].forEach(i=>b.add(i));
+  }
+  P.sums.forEach((sum,k)=>{
+    const cells=P.cageOf.map((c,i)=>c===k?i:-1).filter(i=>i>=0),t=cells.reduce((a,i)=>a+vals[i],0),full=cells.every(i=>vals[i]);
+    if(t>sum||(full&&t!==sum))cells.forEach(i=>b.add(i));
+  });
+  return b;
+}
+$('chk').onclick=()=>{
+  if(busy)return;bad=conflicts();draw();
+  const empty=vals.filter(v=>!v).length;
+  $('msg').textContent=bad.size?'Hay conflictos (marcados en rojo).':empty?'Sin conflictos por ahora. Faltan '+empty+' casillas.':'¡Resuelto! 🎉';
+};
+$('hint').onclick=()=>{if(sel<0||given[sel]||busy){$('msg').textContent='Selecciona una casilla vacía.';return}vals[sel]=P.sol[sel];notes[sel]=0;bad=new Set();draw()};
+$('del').onclick=()=>put(0);
+$('nm').onclick=()=>{nm=!nm;$('nm').textContent='✏️ Notas: '+(nm?'sí':'no');$('nm').className=nm?'on':''};
+for(let d=1;d<=9;d++){const b=document.createElement('button');b.textContent=d;b.onclick=()=>put(d);$('pad').appendChild(b)}
+$('bd').addEventListener('click',e=>{const i=e.target.dataset&&e.target.dataset.i;if(i!==undefined&&i!==''){sel=+i;draw()}});
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT')return;
+  if(e.key>='1'&&e.key<='9')put(+e.key);
+  else if(e.key==='Backspace'||e.key==='Delete'||e.key==='0')put(0);
+  else if(e.key==='n'||e.key==='N')$('nm').click();
+  else if(sel>=0&&e.key.startsWith('Arrow')){
+    const r=(sel/9)|0,c=sel%9,m={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];
+    const n=at(r+m[0],c+m[1]);if(n>=0){sel=n;draw();e.preventDefault()}
+  }
+});
+$('go').onclick=()=>load(Math.max(1,parseInt($('num').value)||1));
+$('rnd').onclick=()=>{const n=1+Math.floor(Math.random()*99999);$('num').value=n;load(n)};
+load(1);
+</script></body></html>

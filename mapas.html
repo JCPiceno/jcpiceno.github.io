@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cuatro colores</title>
+<style>
+:root{--bg:#f6f5f1;--fg:#222;--card:#fff;--line:#2a2a2a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1c1a;--fg:#eee;--card:#2a2a28;--line:#111}}
+html,body{margin:0}body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;padding:12px}
+.wrap{max-width:860px;margin:auto}
+h1{font-size:20px;margin:4px 0 10px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+button,select{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid #8888;background:var(--card);color:var(--fg);cursor:pointer}
+canvas{width:100%;height:auto;display:block;border:2px solid var(--line);border-radius:6px;touch-action:manipulation}
+#msg{min-height:1.4em;margin:8px 0;font-weight:600}
+small{opacity:.75}
+</style></head><body><div class="wrap">
+<h1>Cuatro colores</h1>
+<div class="bar">
+<select id="dif"><option value="0.5">Fácil</option><option value="0.25" selected>Media</option><option value="0">Difícil</option><option value="expert">Experto</option></select>
+<button id="new">Nuevo mapa</button><button id="chk">Comprobar</button><button id="rst">Reiniciar</button>
+</div>
+<canvas id="cv" width="820" height="615"></canvas>
+<div id="msg"></div>
+<small>Toca una región para cambiar su color (gris → 4 colores → gris). Las regiones con punto son la plantilla inicial y no se pueden cambiar. Cada mapa tiene solución única.</small>
+</div>
+<script>
+const W=20,H=15,S=41,NR=40,PAL=['#dcdbd6','#b9826a','#8c7258','#cdb361','#7f9a67'];
+let reg,adj,sol,col,fixed,n,cut;
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),msg=document.getElementById('msg');
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+function genMap(){
+  reg=new Array(W*H).fill(-1);
+  const seeds=shuf([...Array(W*H).keys()]).slice(0,NR);
+  let fr=[];
+  seeds.forEach((c,i)=>{reg[c]=i;fr.push([c,i])});
+  const nb=c=>{const x=c%W,y=(c/W)|0,r=[];if(x>0)r.push(c-1);if(x<W-1)r.push(c+1);if(y>0)r.push(c-W);if(y<H-1)r.push(c+W);return r};
+  while(fr.length){
+    const k=Math.floor(Math.random()*fr.length);const [c,r]=fr[k];
+    const free=nb(c).filter(d=>reg[d]<0);
+    if(!free.length){fr[k]=fr[fr.length-1];fr.pop();continue}
+    const d=rnd(free);reg[d]=r;fr.push([d,r]);
+  }
+  n=NR;adj=Array.from({length:n},()=>new Set());
+  for(let c=0;c<W*H;c++)for(const d of nb(c))if(reg[c]!==reg[d]){adj[reg[c]].add(reg[d])}
+  adj=adj.map(s=>[...s]);computeCuts();
+}
+function computeCuts(){
+  cut=new Array(W*H).fill(null);
+  const un=Array(n).fill(0);reg.forEach(r=>un[r]++);
+  for(const c of shuf([...Array(W*H).keys()])){
+    if(Math.random()<.3||un[reg[c]]<2)continue;
+    const x=c%W,y=(c/W)|0,r=reg[c];
+    for(const k of shuf(['TR','TL','BR','BL'])){
+      const nx=x+(k[1]==='R'?1:-1),ny=y+(k[0]==='B'?1:-1);
+      if(nx<0||nx>=W||ny<0||ny>=H)continue;
+      const i1=y*W+nx,i2=ny*W+x,i3=ny*W+nx;
+      if(cut[i1]||cut[i2]||cut[i3])continue;
+      const a=reg[i1];
+      if(a!==r&&a===reg[i2]&&a===reg[i3]){cut[c]={k,x:a};un[r]--;break}
+    }
+  }
+}
+function side(c,s){return !!cut[c]&&cut[c].k.includes(s)}
+function owner(c,fx,fy){
+  const q=cut[c];if(!q)return reg[c];
+  const t=q.k==='TR'?fx>fy:q.k==='BL'?fx<fy:q.k==='TL'?fx+fy<1:fx+fy>1;
+  return t?q.x:reg[c];
+}
+function opts(v,a){const u=new Set(adj[v].map(w=>a[w]));return [1,2,3,4].filter(c=>!u.has(c))}
+function count(a,lim){
+  let best=-1,bo=null;
+  for(let v=0;v<n;v++)if(!a[v]){const o=opts(v,a);if(!o.length)return 0;if(!bo||o.length<bo.length){best=v;bo=o}}
+  if(best<0)return 1;
+  let t=0;
+  for(const c of bo){a[best]=c;t+=count(a,lim-t);if(t>=lim)break}
+  a[best]=0;return t;
+}
+function randSolve(a){
+  let best=-1,bo=null;
+  for(let v=0;v<n;v++)if(!a[v]){const o=opts(v,a);if(!o.length)return false;if(!bo||o.length<bo.length){best=v;bo=o}}
+  if(best<0)return true;
+  for(const c of shuf(bo)){a[best]=c;if(randSolve(a))return true}
+  a[best]=0;return false;
+}
+function buildOne(){
+  genMap();
+  sol=new Array(n).fill(0);randSolve(sol);
+  fixed=sol.slice();
+  for(const v of shuf([...Array(n).keys()])){
+    const save=fixed[v];fixed[v]=0;
+    if(count(fixed.slice(),2)!==1)fixed[v]=save;
+  }
+  const extra=document.getElementById('dif').value==='expert'?0:parseFloat(document.getElementById('dif').value);
+  const given=[...Array(n).keys()].filter(v=>fixed[v]);
+  const blank=[...Array(n).keys()].filter(v=>!fixed[v]);
+  shuf(blank).slice(0,Math.round(blank.length*extra)).forEach(v=>fixed[v]=sol[v]);
+  col=fixed.slice();
+}
+function draw(bad=[]){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const TRI={TR:['TL','TR','BR'],TL:['TL','TR','BL'],BR:['TR','BR','BL'],BL:['TL','BL','BR']};
+  for(let c=0;c<W*H;c++){
+    const x=(c%W)*S,y=((c/W)|0)*S;
+    ctx.fillStyle=PAL[col[reg[c]]];ctx.fillRect(x,y,S+1,S+1);
+    const q=cut[c];
+    if(q){
+      const P={TL:[x,y],TR:[x+S,y],BL:[x,y+S],BR:[x+S,y+S]};
+      ctx.fillStyle=PAL[col[q.x]];ctx.beginPath();
+      TRI[q.k].forEach((p,i)=>i?ctx.lineTo(...P[p]):ctx.moveTo(...P[p]));
+      ctx.closePath();ctx.fill();
+    }
+  }
+  ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.beginPath();
+  for(let c=0;c<W*H;c++){const x=(c%W)*S,y=((c/W)|0)*S;
+    if(cut[c]){if(cut[c].k==='TR'||cut[c].k==='BL'){ctx.moveTo(x,y);ctx.lineTo(x+S,y+S)}else{ctx.moveTo(x+S,y);ctx.lineTo(x,y+S)}}
+    if(c%W<W-1&&reg[c]!==reg[c+1]&&!side(c,'R')&&!side(c+1,'L')){ctx.moveTo(x+S,y);ctx.lineTo(x+S,y+S)}
+    if(c<W*(H-1)&&reg[c]!==reg[c+W]&&!side(c,'B')&&!side(c+W,'T')){ctx.moveTo(x,y+S);ctx.lineTo(x+S,y+S)}}
+  ctx.stroke();
+  // etiquetas: centro aproximado de cada región
+  const sx=Array(n).fill(0),sy=Array(n).fill(0),k=Array(n).fill(0);
+  for(let c=0;c<W*H;c++){const r=reg[c];sx[r]+=c%W;sy[r]+=(c/W)|0;k[r]++}
+  for(let v=0;v<n;v++){
+    // celda de la región más cercana al centroide
+    let bc=-1,bd=1e9;for(let c=0;c<W*H;c++)if(reg[c]===v&&!cut[c]){const d=((c%W)-sx[v]/k[v])**2+(((c/W)|0)-sy[v]/k[v])**2;if(d<bd){bd=d;bc=c}}
+    const cx=(bc%W)*S+S/2,cy=((bc/W)|0)*S+S/2;
+    if(fixed[v]){ctx.fillStyle='#222';ctx.beginPath();ctx.arc(cx,cy,4,0,7);ctx.fill()}
+    if(bad.includes(v)){ctx.strokeStyle='#d00';ctx.lineWidth=3;ctx.beginPath();ctx.arc(cx,cy,10,0,7);ctx.stroke()}
+  }
+}
+const pc=d=>(d&1)+((d>>1)&1)+((d>>2)&1)+((d>>3)&1);
+function propagate(dom){
+  let ch=true;
+  while(ch){ch=false;
+    for(let v=0;v<n;v++){
+      const d=dom[v];if(!d)return false;
+      if((d&(d-1))===0)for(const w of adj[v])if(dom[w]&d){dom[w]&=~d;if(!dom[w])return false;ch=true}
+    }
+  }
+  return true;
+}
+// Devuelve [sin resolver tras eliminación simple, sin resolver tras eliminación + prueba de hipótesis de un paso]
+function levels(cl){
+  const dom=cl.map(c=>c?1<<(c-1):15);
+  if(!propagate(dom))return null;
+  const u0=dom.filter(d=>pc(d)>1).length;
+  let ch=true;
+  while(ch&&dom.some(d=>pc(d)>1)){ch=false;
+    for(let v=0;v<n;v++)if(pc(dom[v])>1)for(let c=0;c<4;c++)if(dom[v]&(1<<c)){
+      const t=dom.slice();t[v]=1<<c;
+      if(!propagate(t)){dom[v]&=~(1<<c);ch=true;if(!propagate(dom))return null}
+    }
+  }
+  return [u0,dom.filter(d=>pc(d)>1).length];
+}
+function finish(txt){col=fixed.slice();msg.textContent=txt||'';draw()}
+function newPuzzle(){
+  if(document.getElementById('dif').value!=='expert'){buildOne();finish();return}
+  msg.textContent='Buscando un problema experto…';
+  setTimeout(()=>{
+    let best=null,bs=[-1,-1];const T=Date.now();
+    while(Date.now()-T<3000){
+      buildOne();const L=levels(fixed);if(!L)continue;
+      if(L[1]>bs[0]||(L[1]===bs[0]&&L[0]>bs[1])){bs=[L[1],L[0]];best={reg:reg.slice(),adj,cut,sol:sol.slice(),fixed:fixed.slice()}}
+      if(L[1]>=2)break;
+    }
+    if(best){reg=best.reg;adj=best.adj;cut=best.cut;sol=best.sol;fixed=best.fixed}
+    finish('Experto: la eliminación simple no basta; tendrás que probar hipótesis y razonar por contradicción.');
+  },30);
+}
+cv.addEventListener('click',e=>{
+  const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*cv.width/r.width/S),y=Math.floor((e.clientY-r.top)*cv.height/r.height/S);
+  const px=(e.clientX-r.left)*cv.width/r.width/S-x,py=(e.clientY-r.top)*cv.height/r.height/S-y;
+  const v=owner(y*W+x,px,py);if(fixed[v])return;
+  col[v]=(col[v]+1)%5;msg.textContent='';draw();
+});
+document.getElementById('chk').onclick=()=>{
+  const bad=new Set();
+  for(let v=0;v<n;v++)for(const w of adj[v])if(col[v]&&col[v]===col[w]){bad.add(v);bad.add(w)}
+  const empty=col.filter(c=>!c).length;
+  if(bad.size){msg.textContent='Hay regiones vecinas con el mismo color (marcadas en rojo).'}
+  else if(empty){msg.textContent='Va bien, sin conflictos. Faltan '+empty+' regiones.'}
+  else msg.textContent='¡Resuelto! 🎉';
+  draw([...bad]);
+};
+document.getElementById('rst').onclick=()=>{col=fixed.slice();msg.textContent='';draw()};
+document.getElementById('new').onclick=newPuzzle;
+document.getElementById('dif').onchange=newPuzzle;
+newPuzzle();
+</script></body></html>

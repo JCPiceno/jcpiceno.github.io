@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caballeros y escuderos</title>
+<style>
+:root{
+  --bg:#f3f5f9; --surface:#ffffff; --ink:#1c2438; --muted:#5b6479; --line:#d5dae5;
+  --knight:#2c5aa0; --knight-bg:#e3ecf9;
+  --squire:#b8690f; --squire-bg:#fbeedb;
+  --ok:#1f7a4d; --ok-bg:#dff3e8; --bad:#b3362e; --bad-bg:#fae3e1;
+  --radius:10px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#12161f; --surface:#1b2130; --ink:#e8ecf5; --muted:#9aa4ba; --line:#303952;
+    --knight:#7fa6e6; --knight-bg:#22314d;
+    --squire:#e3a350; --squire-bg:#3a2d18;
+    --ok:#6fd1a0; --ok-bg:#183327; --bad:#f0928b; --bad-bg:#3a1f1d;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:Georgia,"Times New Roman",serif; line-height:1.55;
+  padding:24px 16px 48px;
+}
+main{max-width:680px;margin:0 auto}
+h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
+.rule{color:var(--muted);margin:0 0 20px;max-width:60ch}
+.rule b.k{color:var(--knight)} .rule b.s{color:var(--squire)}
+.bar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+.tabs{display:inline-flex;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.tabs button{border:0;background:transparent;color:var(--muted);padding:8px 16px;font:inherit;font-size:.95rem;cursor:pointer}
+.tabs button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.count{color:var(--muted);font-size:.95rem}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.prompt{font-size:1.15rem;margin:0 0 18px}
+.opts{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.opt{
+  width:100%;text-align:left;font:inherit;font-size:1rem;color:var(--ink);
+  background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);
+  padding:12px 14px;cursor:pointer;
+}
+.opt:hover:not(:disabled){border-color:var(--ink)}
+.opt:disabled{cursor:default}
+.opt.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.opt.bad{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+.opt.dim{opacity:.55}
+.row{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.btn{
+  font:inherit;font-size:.95rem;padding:9px 18px;border-radius:var(--radius);cursor:pointer;
+  border:1px solid var(--ink);background:var(--ink);color:var(--bg);
+}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn:disabled{opacity:.4;cursor:default}
+.hint{margin-top:14px;color:var(--muted);font-style:italic}
+.expl{margin-top:16px;padding:14px;border-left:4px solid var(--ok);background:var(--bg);border-radius:0 var(--radius) var(--radius) 0}
+.expl.bad{border-left-color:var(--bad)}
+.expl strong{display:block;margin-bottom:4px}
+.card{
+  width:100%;min-height:260px;display:flex;flex-direction:column;justify-content:center;
+  text-align:left;font:inherit;color:var(--ink);cursor:pointer;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:24px;
+}
+.card.back{background:var(--knight-bg);border-color:var(--knight)}
+.card small{display:block;color:var(--muted);margin-top:18px;font-size:.85rem}
+.card .ans{font-weight:bold;margin:0 0 10px;font-size:1.1rem}
+.card p{margin:0}
+.score{font-size:2.2rem;margin:4px 0 6px}
+:focus-visible{outline:3px solid var(--knight);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Caballeros y escuderos</h1>
+  <p class="rule">Los <b class="k">caballeros</b> siempre dicen la verdad y los <b class="s">escuderos</b> siempre mienten. Deduce quién es quién.</p>
+
+  <div class="bar">
+    <div class="tabs" role="group" aria-label="Modo">
+      <button id="tabQuiz" aria-pressed="true">Cuestionario</button>
+      <button id="tabCards" aria-pressed="false">Tarjetas</button>
+    </div>
+    <span class="count" id="count"></span>
+  </div>
+
+  <section class="panel" id="view" aria-live="polite"></section>
+</main>
+
+<script>
+const Q = [
+  {p:'Problema 1. A dice: «B es escudero.» B dice: «A y yo somos del mismo tipo.» ¿Qué es cada uno?',
+   o:['A es caballero y B es escudero','A es escudero y B es caballero','Ambos son caballeros','Ambos son escuderos'],c:0,
+   h:'Supón que A es escudero y revisa si la frase de B puede ser verdadera.',
+   e:'Si A fuera escudero, B sería caballero y su frase («somos del mismo tipo») sería falsa, lo cual es imposible. Entonces A es caballero, B es escudero, y la frase falsa de B es coherente.'},
+  {p:'Problema 2. A dice: «Ambos somos escuderos.» ¿Qué son A y B?',
+   o:['A es escudero y B es caballero','A es caballero y B es escudero','Ambos son escuderos','No se puede determinar'],c:0,
+   h:'¿Puede un caballero decir una frase falsa?',
+   e:'Si A fuera caballero, diría una mentira, lo cual es imposible. Así que A es escudero y su frase es falsa: no ambos son escuderos. Como A sí lo es, B debe ser caballero.'},
+  {p:'Problema 3. A dice: «B es escudero.» B dice: «A es escudero.» ¿Se puede determinar quién es quién?',
+   o:['Sí: A es caballero y B es escudero','Sí: A es escudero y B es caballero','Sí: ambos son caballeros','No: hay dos soluciones posibles'],c:3,
+   h:'Prueba ambas suposiciones, «A es caballero» y «A es escudero», y mira si alguna lleva a contradicción.',
+   e:'Si A es caballero, B es escudero y su frase falsa es coherente. Si A es escudero, B es caballero y su frase verdadera también es coherente. Ninguna se descarta, así que la información es insuficiente. Reconocerlo también es pensamiento crítico.'},
+  {p:'Problema 4. Un habitante de la isla dice: «Yo soy escudero.» ¿Qué se concluye?',
+   o:['Lo dice un caballero','Lo dice un escudero','Nadie en la isla puede decirla','Cualquiera puede decirla'],c:2,
+   h:'Analiza qué pasaría con un caballero y con un escudero que dijeran esa frase.',
+   e:'Un caballero estaría mintiendo (dice ser escudero y no lo es), y un escudero estaría diciendo la verdad. Ambos casos son imposibles: la frase es autocontradictoria en esta isla.'},
+  {p:'Problema 5. A: «Hay exactamente un caballero entre nosotros.» B: «Hay exactamente dos caballeros entre nosotros.» C: «Los tres somos escuderos.» ¿Qué es cada uno?',
+   o:['A es caballero; B y C son escuderos','B es caballero; A y C son escuderos','A y B son caballeros; C es escudero','Los tres son escuderos'],c:0,
+   h:'Empieza por C: ¿puede un caballero decir que los tres son escuderos?',
+   e:'C no puede ser caballero (su frase sería falsa), así que es escudero y hay al menos un caballero. Dos caballeros exigirían que A y B lo fueran, pero sus frases se contradicen. Con exactamente un caballero, A dice la verdad y B miente: A es caballero; B y C son escuderos.'},
+  {p:'Problema 6. A: «B miente.» B: «C miente.» C: «A y B mienten.» ¿Quién es caballero y quién escudero?',
+   o:['A escudero, B caballero, C escudero','A caballero, B escudero, C escudero','A escudero, B escudero, C caballero','Los tres son caballeros'],c:0,
+   h:'Si C fuera caballero, ¿qué serían A y B? ¿Es coherente con lo que dice A?',
+   e:'Si C fuera caballero, A y B serían escuderos, pero entonces «B miente» (dicho por A) sería verdadero: imposible. Luego C es escudero. Si A fuera caballero, B sería escudero, su frase «C miente» sería falsa y C caballero: contradicción. Por tanto A es escudero, B es caballero y C es escudero.'},
+  {p:'Problema 7. A dice: «Si yo soy caballero, entonces B es caballero.» ¿Qué son A y B?',
+   o:['Ambos son caballeros','A es caballero y B es escudero','A es escudero y B es caballero','Ambos son escuderos'],c:0,
+   h:'Un condicional solo es falso cuando la condición es verdadera y la consecuencia es falsa.',
+   e:'Si A fuera escudero, su condicional tendría que ser falso, lo que exige que «A es caballero» sea verdadero: contradicción. Entonces A es caballero, su frase es verdadera y, como se cumple la condición, B también es caballero.'},
+  {p:'Problema 8. Hay dos puertas (libertad y peligro) y dos guardias: uno caballero y otro escudero, sin saber cuál es cuál. Puedes hacer una sola pregunta a un guardia. ¿Qué haces?',
+   o:['Preguntar «¿Qué puerta me señalaría el otro guardia como la de la libertad?» y tomar la puerta contraria','Preguntar «¿Cuál es la puerta de la libertad?» y tomar la que señale','Preguntar «¿Eres caballero?» y decidir según la respuesta','Preguntar qué puerta señalaría el otro guardia y tomar esa misma puerta'],c:0,
+   h:'Intenta que la respuesta pase por una mentira en cualquiera de los dos casos.',
+   e:'Si hablas con el caballero, te dirá con verdad lo que mentiría el escudero: la puerta equivocada. Si hablas con el escudero, mentirá sobre lo que diría el caballero: también la equivocada. En ambos casos la respuesta es la puerta del peligro, así que debes tomar la contraria.'}
+];
+
+const view = document.getElementById('view');
+const count = document.getElementById('count');
+const tabQuiz = document.getElementById('tabQuiz');
+const tabCards = document.getElementById('tabCards');
+let mode = 'quiz';
+let qi = 0, picked = null, score = 0, done = false, showHint = false;
+let ci = 0, flipped = false;
+
+function el(tag, props = {}, ...kids){
+  const n = document.createElement(tag);
+  for (const k in props){
+    if (k === 'class') n.className = props[k];
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), props[k]);
+    else n.setAttribute(k, props[k]);
+  }
+  kids.forEach(x => n.append(x));
+  return n;
+}
+
+function setMode(m){
+  mode = m;
+  tabQuiz.setAttribute('aria-pressed', m === 'quiz');
+  tabCards.setAttribute('aria-pressed', m === 'cards');
+  render();
+}
+tabQuiz.onclick = () => setMode('quiz');
+tabCards.onclick = () => setMode('cards');
+
+function renderQuiz(){
+  view.replaceChildren();
+  if (done){
+    count.textContent = '';
+    view.append(
+      el('p', {}, 'Resultado final'),
+      el('p', {class:'score'}, score + ' de ' + Q.length),
+      el('p', {class:'hint'}, score === Q.length ? 'Perfecto: razonaste cada caso sin errores.' : 'Repasa las explicaciones de las que fallaste y vuelve a intentarlo.'),
+      el('div', {class:'row'},
+        el('button', {class:'btn', onclick(){ qi = 0; picked = null; score = 0; done = false; showHint = false; render(); }}, 'Reiniciar cuestionario'),
+        el('button', {class:'btn ghost', onclick(){ setMode('cards'); }}, 'Ir a las tarjetas')
+      )
+    );
+    return;
+  }
+  const q = Q[qi];
+  count.textContent = 'Pregunta ' + (qi + 1) + ' de ' + Q.length;
+  view.append(el('p', {class:'prompt'}, q.p));
+  const ul = el('ul', {class:'opts'});
+  q.o.forEach((t, i) => {
+    let cls = 'opt';
+    if (picked !== null){
+      if (i === q.c) cls += ' ok';
+      else if (i === picked) cls += ' bad';
+      else cls += ' dim';
+    }
+    const b = el('button', {class:cls, onclick(){ if (picked !== null) return; picked = i; if (i === q.c) score++; render(); }}, t);
+    if (picked !== null) b.disabled = true;
+    ul.append(el('li', {}, b));
+  });
+  view.append(ul);
+
+  if (picked === null){
+    if (showHint) view.append(el('p', {class:'hint'}, 'Pista: ' + q.h));
+    else view.append(el('div', {class:'row'}, el('button', {class:'btn ghost', onclick(){ showHint = true; render(); }}, 'Ver pista')));
+  } else {
+    const ok = picked === q.c;
+    view.append(
+      el('div', {class:'expl' + (ok ? '' : ' bad')},
+        el('strong', {}, ok ? 'Correcto.' : 'No es esa.'),
+        el('span', {}, q.e)
+      ),
+      el('div', {class:'row'},
+        el('button', {class:'btn', onclick(){
+          if (qi === Q.length - 1) done = true; else qi++;
+          picked = null; showHint = false; render();
+        }}, qi === Q.length - 1 ? 'Ver resultado' : 'Siguiente')
+      )
+    );
+  }
+}
+
+function renderCards(){
+  view.replaceChildren();
+  const q = Q[ci];
+  count.textContent = 'Tarjeta ' + (ci + 1) + ' de ' + Q.length;
+  const card = el('button', {class:'card' + (flipped ? ' back' : ''), 'aria-label': flipped ? 'Respuesta. Toca para ver el problema' : 'Problema. Toca para ver la respuesta', onclick(){ flipped = !flipped; render(); }});
+  if (!flipped){
+    card.append(el('p', {class:'prompt'}, q.p), el('small', {}, 'Toca la tarjeta para ver la respuesta'));
+  } else {
+    card.append(el('p', {class:'ans'}, q.o[q.c]), el('p', {}, q.e), el('small', {}, 'Toca la tarjeta para volver al problema'));
+  }
+  const prev = el('button', {class:'btn ghost', onclick(){ ci = (ci - 1 + Q.length) % Q.length; flipped = false; render(); }}, 'Anterior');
+  const next = el('button', {class:'btn', onclick(){ ci = (ci + 1) % Q.length; flipped = false; render(); }}, 'Siguiente');
+  view.append(card, el('div', {class:'row'}, prev, next));
+}
+
+function render(){ mode === 'quiz' ? renderQuiz() : renderCards(); }
+render();
+</script>
+</body>
+</html>

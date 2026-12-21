@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Problemas de tarjetas</title>
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1ede2;--ink:#23312d;--mute:#5c6b66;--card:#fbf9f2;--line:#c9c3b2;--accent:#b8860b;--hl:#e6dcb5;--bad:#b03a2e;--red:#c0392b;--blue:#2e6da4;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d3530;--ink:#f0ece0;--mute:#b4c2bb;--card:#264540;--line:#4a6b63;--accent:#f0cf5a;--hl:#3f5d3a;--bad:#ff8a7a;--red:#e0584a;--blue:#4a8fd0}}
+:root[data-theme="dark"]{--bg:#1d3530;--ink:#f0ece0;--mute:#b4c2bb;--card:#264540;--line:#4a6b63;--accent:#f0cf5a;--hl:#3f5d3a;--bad:#ff8a7a;--red:#e0584a;--blue:#4a8fd0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Patrick Hand","Segoe Print","Comic Sans MS",sans-serif;font-size:20px;line-height:1.45}
+main{max-width:960px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:2.3rem;margin:0 0 4px;font-weight:400}
+h2{font-size:1.35rem;margin:24px 0 8px;font-weight:400}
+p{margin:0 0 8px}.lead{color:var(--mute);max-width:64ch}.note{font-size:.9rem;color:var(--mute)}
+.tabs,.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:10px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button[aria-pressed="true"]{border-color:var(--accent);background:var(--hl)}
+button.go{background:var(--accent);color:#1c1c1c;border-color:var(--accent)}
+.rule{border-left:5px solid var(--accent);background:var(--card);padding:8px 14px;border-radius:8px;margin:10px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.cw{display:flex;flex-direction:column;gap:6px}
+.cd{min-height:110px;font-size:1.5rem;border-radius:12px;border-width:3px;display:flex;align-items:center;justify-content:center;text-align:center}
+.cd.ok{border-color:var(--accent);background:var(--hl)}
+.cd.miss{border-style:dashed;border-color:var(--bad)}
+.cd.bad{border-color:var(--bad);text-decoration:line-through}
+.why{font-size:.95rem;color:var(--mute)}.tag{font-size:1rem}
+.box{background:var(--card);border-left:5px solid var(--accent);border-radius:8px;padding:10px 14px;margin:10px 0}
+.three{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.tc{width:110px;border:3px solid var(--ink);border-radius:10px;overflow:hidden;text-align:center}
+.tc div{height:56px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:.95rem}
+.tc .R{background:var(--red)}.tc .B{background:var(--blue)}
+.tc div+div{border-top:3px solid var(--ink)}
+.tcw{display:flex;flex-direction:column;align-items:center;gap:2px}
+.cd.s{font-size:1.1rem;padding:10px;text-align:left;justify-content:flex-start}.cd.s.bad{text-decoration:none}select{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:10px;padding:4px 8px}
+@media (max-width:560px){body{font-size:18px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Problemas de tarjetas</h1>
+<div class="tabs" id="tabs"></div>
+<p class="lead" id="intro"></p>
+
+<section id="sw">
+<div class="rule" id="rule"></div>
+<h2>¿Qué tarjetas hay que voltear?</h2>
+<p class="note">Toca las tarjetas que voltearías para comprobar si la regla se cumple. Voltea solo las necesarias.</p>
+<div class="cards" id="cards"></div>
+<div class="ctrl"><button class="go" id="chk">Comprobar</button><button id="rst">Borrar selección</button></div>
+<div id="wout"></div>
+</section>
+
+<section id="st" hidden>
+<p>Hay tres tarjetas con dos caras: una roja y roja, otra azul y azul, y otra roja y azul. Se mezclan, se saca una al azar y se muestra una de sus caras. Si la cara que ves es roja, ¿qué probabilidad hay de que la otra cara también sea roja? Predice antes de sacar.</p>
+<div class="three" id="tcs"></div>
+<div class="ctrl"><button class="go" id="d1">Sacar una tarjeta</button><button id="d1k">Repetir 1000 veces</button><button id="dr">Reiniciar</button><button id="dx" aria-pressed="false">Ver explicación</button></div>
+<div class="three" id="last"></div>
+<div class="box" id="stat"></div>
+<div class="box" id="expl" hidden><b>Por qué no es 1/2:</b> las tres tarjetas tienen seis caras en total. Tres son rojas: las dos de la tarjeta roja y roja, y la roja de la mixta. Si ves una cara roja, es una de esas tres con la misma probabilidad. En dos de ellas la otra cara también es roja, y en una es azul. La respuesta es 2/3.</div>
+</section>
+<section id="sa" hidden>
+<div class="rule" id="arule"></div>
+<div class="ctrl" id="ansel" hidden><label>Número de tarjetas <select id="an"><option>3</option><option>4</option><option selected>5</option><option>6</option></select></label></div>
+<h2>Marca cada tarjeta como verdadera o falsa</h2>
+<p class="note">Toca una tarjeta para marcarla como verdadera, otra vez como falsa y otra vez para quitar la marca. Una asignación es coherente si cada afirmación resulta justo lo que marcaste.</p>
+<div class="cards" id="acards"></div>
+<div class="ctrl"><button class="go" id="achk">Comprobar</button><button id="aclr">Borrar marcas</button><button id="aall" aria-pressed="false">Ver todas las soluciones</button></div>
+<div id="aout"></div></section>
+</main>
+<script>
+var PZ={
+va:{tab:'Vocales y números',
+ intro:'Cada tarjeta tiene una letra en una cara y un número en la otra. Solo ves una cara de cada una.',
+ rule:'Regla: si una tarjeta tiene una vocal en una cara, entonces tiene un número par en la otra.',
+ cards:[{t:'A',n:1,w:'Vocal. Si detrás hay un número impar, la regla se rompe. Hay que voltearla.'},
+        {t:'K',n:0,w:'No es vocal. La regla no dice nada de las consonantes, así que nada de lo que haya detrás la rompe.'},
+        {t:'4',n:0,w:'Número par. Con vocal o con consonante detrás, la regla no se rompe.'},
+        {t:'7',n:1,w:'Número impar. Si detrás hay una vocal, la regla se rompe. Hay que voltearla.'}]},
+so:{tab:'Bebidas y edades',
+ intro:'Cada tarjeta es de una persona en un bar: una cara dice qué bebe y la otra cuántos años tiene.',
+ rule:'Regla: si una persona bebe cerveza, entonces tiene al menos 18 años.',
+ cards:[{t:'Bebe cerveza',n:1,w:'Si es menor de 18, la regla se rompe. Hay que mirar su edad.'},
+        {t:'Bebe refresco',n:0,w:'La regla no dice nada de quien bebe refresco.'},
+        {t:'Tiene 25 años',n:0,w:'Tiene edad suficiente: beba lo que beba, cumple la regla.'},
+        {t:'Tiene 16 años',n:1,w:'Si bebe cerveza, la regla se rompe. Hay que mirar qué bebe.'}]}
+};
+var mode='va',sel=[],checked=false,asel=[],achk=false,ash=false,an=5;
+var AUT={
+esc:{tab:'Escalera de afirmaciones',sel:true,intro:'Una fila de tarjetas donde cada una dice cuántas de ellas son falsas. ¿Cuál es la verdadera?',rule:'La tarjeta k dice: «Exactamente k de estas tarjetas son falsas.»',
+ build:function(n){var a=[];for(var k=1;k<=n;k++)a.push({l:'Tarjeta '+k,t:'Exactamente '+k+(k==1?' de estas tarjetas es falsa.':' de estas tarjetas son falsas.'),f:(function(k){return function(v){return v.filter(function(x){return !x}).length==k}})(k)});return a},
+ why:'Dos tarjetas verdaderas dirían números distintos de falsas, lo cual es imposible, así que a lo sumo una es verdadera. Si ninguna lo fuera, todas serían falsas y la última tarjeta resultaría verdadera, una contradicción. Por lo tanto hay exactamente una verdadera y todas las demás son falsas: la verdadera es la que dice «exactamente N−1 son falsas».'},
+cad:{tab:'Tarjetas encadenadas',intro:'Tres tarjetas que hablan unas de otras. ¿Cuáles son verdaderas?',rule:'Cada tarjeta afirma algo sobre la verdad o falsedad de las otras.',
+ build:function(){return [{l:'A',t:'La tarjeta B es falsa.',f:function(v){return !v[1]}},{l:'B',t:'La tarjeta C es falsa.',f:function(v){return !v[2]}},{l:'C',t:'Las tarjetas A y B son falsas.',f:function(v){return !v[0]&&!v[1]}}]},
+ why:'Si A fuera verdadera, B sería falsa y entonces C sería verdadera, pero C dice que A es falsa: contradicción. Por tanto A es falsa, así que B es verdadera. Entonces C es falsa, y todo encaja: solo B es verdadera.'},
+rev:{tab:'Frente y reverso',intro:'Una sola tarjeta con una frase en cada cara. ¿Pueden ser verdaderas o falsas sin contradecirse?',rule:'La tarjeta tiene una frase en el frente y otra en el reverso, y cada una habla de la otra.',
+ build:function(){return [{l:'Frente',t:'La frase del reverso es verdadera.',f:function(v){return v[1]}},{l:'Reverso',t:'La frase del frente es falsa.',f:function(v){return !v[0]}}]},
+ why:'Si la frase del frente fuera verdadera, la del reverso también lo sería, pero esa dice que la del frente es falsa. Si fuera falsa, la del reverso sería falsa, pero entonces lo que dice («el frente es falso») resultaría cierto. Ninguna opción es coherente: es una paradoja.'}
+};
+function tabs(){
+  document.getElementById('tabs').innerHTML=Object.keys(PZ).map(function(k){return '<button data-m="'+k+'" aria-pressed="'+(k==mode)+'">'+PZ[k].tab+'</button>'}).join('')+'<button data-m="tres" aria-pressed="'+(mode=='tres')+'">Tres tarjetas</button>'+Object.keys(AUT).map(function(k){return '<button data-m="'+k+'" aria-pressed="'+(k==mode)+'">'+AUT[k].tab+'</button>'}).join('');
+}
+var INT3='Un problema de probabilidad con tarjetas de dos caras. Primero predice, luego simula miles de veces.';
+function setMode(m){
+  mode=m;tabs();
+  var t=m=='tres',a=!!AUT[m];
+  document.getElementById('sw').hidden=t||a;document.getElementById('st').hidden=!t;document.getElementById('sa').hidden=!a;
+  document.getElementById('intro').textContent=t?INT3:a?AUT[m].intro:PZ[m].intro;
+  if(t)tReset();else if(a){asel=[];achk=false;ash=false;aRender()}else{sel=[];checked=false;wRender()}
+}
+function wRender(){
+  var p=PZ[mode];
+  document.getElementById('rule').textContent=p.rule;
+  document.getElementById('cards').innerHTML=p.cards.map(function(c,i){
+    var cls='cd',tag='';
+    if(checked){
+      if(c.n&&sel[i]){cls+=' ok';tag='Correcta'}
+      else if(c.n){cls+=' miss';tag='Faltó voltearla'}
+      else if(sel[i]){cls+=' bad';tag='No hacía falta'}
+    }
+    return '<div class="cw"><button class="'+cls+'" data-i="'+i+'" aria-pressed="'+(!!sel[i])+'">'+c.t+'</button>'+(checked?'<span class="tag"><b>'+tag+'</b></span><span class="why">'+c.w+'</span>':'')+'</div>';
+  }).join('');
+  var o='';
+  if(checked){
+    var good=p.cards.every(function(c,i){return !!c.n==!!sel[i]});
+    o='<div class="box">'+(good?'<b>¡Correcto!</b> ':'<b>Casi.</b> ')+'Hay que voltear solo las tarjetas que podrían tener detrás algo que rompa la regla: la que cumple la condición y la que incumple la conclusión. '+(mode=='va'?'Esta versión abstracta suele costar mucho, aunque tiene la misma lógica que la de las bebidas. Compáralas en el grupo.':'Esta versión con una situación conocida suele resultar más fácil, aunque tiene la misma lógica que la de las vocales.')+'</div>';
+  }
+  document.getElementById('wout').innerHTML=o;
+}
+document.getElementById('tabs').addEventListener('click',function(e){var b=e.target.closest('button');if(b)setMode(b.dataset.m)});
+document.getElementById('cards').addEventListener('click',function(e){var b=e.target.closest('button');if(b&&!checked){sel[+b.dataset.i]=!sel[+b.dataset.i];wRender()}});
+document.getElementById('chk').onclick=function(){checked=true;wRender()};
+document.getElementById('rst').onclick=function(){sel=[];checked=false;wRender()};
+
+var CN={R:'Roja',B:'Azul'},T,S,RT,RS;
+function tc(a,lab){return '<div class="tcw"><div class="tc"><div class="'+a[0]+'">'+CN[a[0]]+'</div><div class="'+a[1]+'">'+CN[a[1]]+'</div></div><span class="note">'+lab+'</span></div>'}
+function tReset(){
+  T=S=RT=RS=0;
+  document.getElementById('tcs').innerHTML=tc('RR','Roja y roja')+tc('BB','Azul y azul')+tc('RB','Roja y azul');
+  document.getElementById('last').innerHTML='';tStat();
+}
+function tDraw(){
+  var c=['RR','BB','RB'][Math.floor(Math.random()*3)],s=Math.random()<.5?0:1,v=c[s],o=c[1-s];
+  T++;if(v==o)S++;if(v=='R'){RT++;if(o=='R')RS++}
+  return {v:v,o:o};
+}
+function pc(a,b){return b?Math.round(1000*a/b)/10+' %':'—'}
+function tStat(){
+  document.getElementById('stat').innerHTML='Tarjetas sacadas: <b>'+T+'</b>. Cuando la cara visible fue roja ('+RT+' veces), la otra cara también fue roja en <b>'+RS+'</b> ('+pc(RS,RT)+'). Considerando todas las sacadas, la otra cara fue del mismo color en '+S+' ('+pc(S,T)+').';
+}
+document.getElementById('d1').onclick=function(){
+  var r=tDraw();
+  document.getElementById('last').innerHTML='<div class="tcw"><div class="tc"><div class="'+r.v+'">'+CN[r.v]+'</div><div class="'+r.o+'">'+CN[r.o]+'</div></div><span class="note">Cara que ves arriba, otra cara abajo</span></div>';
+  tStat();
+};
+document.getElementById('d1k').onclick=function(){for(var i=0;i<1000;i++)tDraw();tStat()};
+document.getElementById('dr').onclick=tReset;
+document.getElementById('dx').onclick=function(){var e=document.getElementById('expl');e.hidden=!e.hidden;this.setAttribute('aria-pressed',!e.hidden)};
+function aRender(){
+  var u=AUT[mode],cs=u.build(an),full=cs.every(function(_,i){return asel[i]!==undefined});
+  document.getElementById('arule').textContent=u.rule;
+  document.getElementById('ansel').hidden=!u.sel;
+  document.getElementById('acards').innerHTML=cs.map(function(c,i){
+    var cls='cd s',tag=asel[i]===undefined?'Sin marcar':'Marcada: '+(asel[i]?'verdadera':'falsa');
+    if(achk&&full){var r=c.f(asel);if(r==asel[i]){cls+=' ok';tag+='. Coherente.'}else{cls+=' bad';tag+='. Pero su afirmación resulta '+(r?'verdadera':'falsa')+'.'}}
+    return '<div class="cw"><button class="'+cls+'" data-i="'+i+'"><span><b>'+c.l+':</b> «'+c.t+'»</span></button><span class="tag">'+tag+'</span></div>';
+  }).join('');
+  var o='';
+  if(achk){
+    if(!full)o='<div class="box">Marca todas las tarjetas antes de comprobar.</div>';
+    else{var bad=cs.filter(function(c,i){return c.f(asel)!=asel[i]}).length;
+      o='<div class="box">'+(bad?'<b>Esta asignación no es coherente</b> ('+bad+(bad>1?' tarjetas contradicen':' tarjeta contradice')+' lo marcado). Prueba otra.':'<b>¡Asignación coherente!</b> Cada afirmación resulta justo lo que marcaste.')+'</div>'}
+  }
+  if(ash){
+    var sols=[];
+    for(var m=0;m<(1<<cs.length);m++){var v=cs.map(function(_,i){return !!((m>>i)&1)});if(cs.every(function(c,i){return c.f(v)==v[i]}))sols.push(v)}
+    o+='<div class="box">'+(sols.length?'<b>Soluciones coherentes: '+sols.length+'.</b>'+sols.map(function(v){return '<br>Verdaderas: '+(cs.filter(function(c,i){return v[i]}).map(function(c){return c.l}).join(', ')||'ninguna')}).join(''):'<b>Ninguna asignación es coherente.</b>')+'<br><br>'+u.why+'</div>';
+  }
+  document.getElementById('aout').innerHTML=o;
+  document.getElementById('aall').setAttribute('aria-pressed',ash);
+}
+document.getElementById('acards').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=+b.dataset.i;asel[i]=asel[i]===undefined?true:(asel[i]===true?false:undefined);achk=false;aRender()});
+document.getElementById('achk').onclick=function(){achk=true;aRender()};
+document.getElementById('aclr').onclick=function(){asel=[];achk=false;ash=false;aRender()};
+document.getElementById('aall').onclick=function(){ash=!ash;aRender()};
+document.getElementById('an').onchange=function(){an=+this.value;asel=[];achk=false;aRender()};
+setMode('va');
+</script>
+</body>
+</html>

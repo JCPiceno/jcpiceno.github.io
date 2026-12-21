@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Acertijos de las cinco piezas</title>
+<style>
+:root{--bg:#fafaf8;--fg:#222;--mut:#666;--card:#fff;--bd:#d6d6d0;--sqd:#8e8e8e;--sql:#fff;--acc:#2f5d9e;--ok:#1d7a3a;--bad:#b3261e;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1b1a;--fg:#eeeeea;--mut:#a5a5a0;--card:#262624;--bd:#444441;--sqd:#5c5c5c;--sql:#d8d8d4;--acc:#8ab4f0;--ok:#6fd08c;--bad:#ff8a80}}
+:root[data-theme="dark"]{--bg:#1b1b1a;--fg:#eeeeea;--mut:#a5a5a0;--card:#262624;--bd:#444441;--sqd:#5c5c5c;--sql:#d8d8d4;--acc:#8ab4f0;--ok:#6fd08c;--bad:#ff8a80}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:900px;margin:0 auto;padding:1rem}
+h1{font-size:1.5rem;margin:.5rem 0}h2{font-size:1.15rem;margin:1.5rem 0 .5rem}
+p{margin:.4rem 0}.mut{color:var(--mut);font-size:.92rem}
+section{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:1rem;margin:1rem 0}
+.row{display:flex;flex-wrap:wrap;gap:.8rem;align-items:flex-end}
+label{display:flex;flex-direction:column;font-size:.85rem;color:var(--mut);gap:.2rem}
+input[type=number],input[type=text]{font:inherit;padding:.4rem .5rem;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
+input[type=number]{width:6.5rem}input.wide{width:min(22rem,100%)}
+button{font:inherit;padding:.5rem 1rem;border:0;border-radius:6px;background:var(--acc);color:var(--bg);cursor:pointer}
+button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.chk{flex-direction:row;align-items:center;gap:.4rem;color:var(--fg);font-size:.95rem}
+#out{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,370px),1fr));gap:1rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:.8rem;break-inside:avoid}
+.card h3{margin:0 0 .3rem;font-size:1rem}
+.wrap{overflow-x:auto;max-width:100%}
+table.b{border-collapse:collapse;margin:.3rem 0}
+table.b td{width:40px;height:40px;text-align:center;font-size:22px;border:1px solid #777;color:#111}
+table.b th{font-weight:400;font-size:.8rem;color:var(--mut);width:20px;height:20px;text-align:center}
+td.d{background:var(--sqd)}td.l{background:var(--sql)}
+td.d{color:#fff}
+details{margin-top:.4rem}summary{cursor:pointer;color:var(--acc)}
+.res{margin-top:.8rem}.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}
+@media print{section.ctl,.noprint{display:none}body{background:#fff;color:#000}.card{border-color:#999}}
+</style>
+</head>
+<body>
+<main>
+<h1>♞ Acertijos de las cinco piezas</h1>
+<section>
+<p><strong>Instrucciones para los estudiantes.</strong> En las casillas marcadas con “?” están el Rey, la Dama, la Torre, el Alfil y el Caballo (una pieza en cada “?”). Cada número indica cuántas de esas cinco piezas atacan esa casilla, que está vacía. Las piezas <strong>no bloquean</strong> los ataques de las demás. Determina qué pieza hay en cada “?” y justifica por qué no puede ser otra.</p>
+</section>
+
+<section class="ctl">
+<h2 style="margin-top:0">Generar acertijos</h2>
+<div class="row">
+<label>Cantidad<input type="number" id="n" min="1" max="50" value="4"></label>
+<label>Mín. de números<input type="number" id="mn" min="1" max="59" value="3"></label>
+<label>Máx. de números<input type="number" id="mx" min="1" max="59" value="5"></label>
+<label>Semilla (opcional)<input type="number" id="seed" placeholder="al azar"></label>
+<button id="gen">Generar</button>
+<button class="sec" id="prt">Imprimir</button>
+</div>
+<p class="row" style="margin-top:.8rem"><label class="chk"><input type="checkbox" id="showall"> Mostrar todas las soluciones</label>
+<label class="chk"><input type="checkbox" id="dos"> Variante: solo 2 números</label></p>
+<p class="mut" id="seedinfo"></p>
+</section>
+
+<div id="out"></div>
+
+<section class="ctl">
+<h2 style="margin-top:0">Verificar un acertijo propio</h2>
+<p class="mut">Escribe las cinco casillas con “?” y los números con el formato casilla=número. Ejemplo: <code>h6,e4,b3,h3,h1</code> y <code>d5=2,f4=3,e3=3</code>.</p>
+<div class="row">
+<label>Casillas “?”<input type="text" class="wide" id="vm" value="h6,e4,b3,h3,h1"></label>
+<label>Números<input type="text" class="wide" id="vp" value="d5=2,f4=3,e3=3"></label>
+<button id="ver">Verificar</button>
+</div>
+<div class="res" id="vres"></div>
+</section>
+</main>
+
+<script>
+const PZ=["Rey","Dama","Torre","Alfil","Caballo"],SY={Rey:"♔",Dama:"♕",Torre:"♖",Alfil:"♗",Caballo:"♘"},COL="abcdefgh";
+const perms=[];(function p(a,r){if(!r.length){perms.push(a);return}r.forEach((x,i)=>p([...a,x],[...r.slice(0,i),...r.slice(i+1)]))})([],PZ);
+const nm=s=>COL[s[0]]+(s[1]+1);
+const same=(a,b)=>a[0]==b[0]&&a[1]==b[1];
+function parse(t){t=t.trim().toLowerCase();if(!/^[a-h][1-8]$/.test(t))throw new Error("Casilla no válida: “"+t+"”. Usa a1 … h8.");return[COL.indexOf(t[0]),+t[1]-1]}
+function ataca(p,o,d){const dc=d[0]-o[0],df=d[1]-o[1],a=Math.abs(dc),b=Math.abs(df);if(!a&&!b)return false;
+switch(p){case"Rey":return Math.max(a,b)==1;case"Caballo":return a*b==2;case"Torre":return !a||!b;case"Alfil":return a==b;default:return !a||!b||a==b}}
+const cnt=(perm,marc,t)=>perm.reduce((s,p,i)=>s+(ataca(p,marc[i],t)?1:0),0);
+const resolver=(marc,pist)=>perms.filter(p=>pist.every(([t,n])=>cnt(p,marc,t)==n));
+function rng(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+function generar(R,mn,mx){
+const all=[];for(let c=0;c<8;c++)for(let f=0;f<8;f++)all.push([c,f]);
+const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+for(;;){
+const marc=sh(all).slice(0,5),sol=sh(PZ);
+const vac=all.filter(s=>!marc.some(m=>same(m,s)));
+const tab=perms.map(p=>vac.map(t=>cnt(p,marc,t)));
+const si=perms.findIndex(p=>p.every((x,i)=>x==sol[i]));
+let pist=[],vivas=perms.map((_,i)=>i);
+while(vivas.length>1){
+const ut=[];vac.forEach((t,k)=>{if(!pist.includes(k)&&new Set(vivas.map(i=>tab[i][k])).size>1)ut.push(k)});
+if(!ut.length)break;
+const k=ut[Math.floor(R()*ut.length)];pist.push(k);vivas=vivas.filter(i=>tab[i][k]==tab[si][k]);
+}
+if(vivas.length!=1)continue;
+const unico=ks=>perms.every((_,i)=>i==si||!ks.every(k=>tab[i][k]==tab[si][k]));
+for(const k of sh(pist)){const r=pist.filter(x=>x!=k);if(unico(r))pist=r}
+if(pist.length>mx)continue;
+const ex=sh(vac.map((_,k)=>k).filter(k=>!pist.includes(k)));
+while(pist.length<mn)pist.push(ex.pop());
+const res={marc,sol,pist:pist.map(k=>[vac[k],tab[si][k]])};
+if(resolver(marc,res.pist).length!==1)continue;
+return res;
+}}
+
+function generar2(R){
+const all=[];for(let c=0;c<8;c++)for(let f=0;f<8;f++)all.push([c,f]);
+const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+for(;;){
+const marc=sh(all).slice(0,5),sol=sh(PZ);
+const vac=all.filter(s=>!marc.some(m=>same(m,s)));
+const tab=perms.map(p=>vac.map(t=>cnt(p,marc,t)));
+const si=perms.findIndex(p=>p.every((x,i)=>x==sol[i]));
+const ok=[];
+for(let a=0;a<vac.length;a++)for(let b=a+1;b<vac.length;b++){
+const va=tab[si][a],vb=tab[si][b];let c=0;
+for(let i=0;i<tab.length&&c<2;i++)if(tab[i][a]==va&&tab[i][b]==vb)c++;
+if(c==1)ok.push([a,b]);}
+if(!ok.length)continue;
+const[a,b]=ok[Math.floor(R()*ok.length)];
+const res={marc,sol,pist:[[vac[a],tab[si][a]],[vac[b],tab[si][b]]]};
+if(resolver(marc,res.pist).length!==1)continue;
+return res;
+}}
+
+function board(marc,pist,sol){
+let h='<div class="wrap"><table class="b">';
+for(let f=7;f>=0;f--){h+='<tr><th>'+(f+1)+'</th>';
+for(let c=0;c<8;c++){let t='';const mi=marc.findIndex(m=>same(m,[c,f]));
+if(mi>=0)t=sol?SY[sol[mi]]:'?';else{const q=pist.find(x=>same(x[0],[c,f]));if(q)t=q[1]}
+h+='<td class="'+((c+f)%2?'l':'d')+'">'+t+'</td>'}
+h+='</tr>'}
+return h+'<tr><th></th>'+[...COL].map(x=>'<th>'+x+'</th>').join('')+'</tr></table></div>';}
+const solTxt=(marc,sol)=>marc.map((m,i)=>[m,sol[i]]).sort((a,b)=>a[0][0]-b[0][0]||a[0][1]-b[0][1]).map(([m,p])=>nm(m)+": "+p).join(", ");
+
+const $=id=>document.getElementById(id);
+function generarTodo(){
+const n=+$("n").value,mn=+$("mn").value,mx=+$("mx").value;
+const dos=$("dos").checked;
+if(!(n>=1&&n<=50&&(dos||(mn>=1&&mn<=mx&&mx<=59)))){$("seedinfo").textContent="Revisa los valores: cantidad de 1 a 50 y 1 ≤ mínimo ≤ máximo ≤ 59.";return}
+const seed=$("seed").value!==""?+$("seed").value:Math.floor(Math.random()*1e9);
+const R=rng(seed);let h="";
+for(let i=1;i<=n;i++){const a=dos?generar2(R):generar(R,mn,mx);
+h+='<div class="card"><h3>Acertijo '+i+' <span class="mut">('+a.pist.length+' números)</span></h3>'+board(a.marc,a.pist)+
+'<details'+($("showall").checked?' open':'')+'><summary>Solución</summary>'+board(a.marc,a.pist,a.sol)+'<p>'+solTxt(a.marc,a.sol)+'</p></details></div>';}
+$("out").innerHTML=h;
+$("seedinfo").textContent="Semilla usada: "+seed+" (escríbela arriba para obtener de nuevo estos mismos acertijos).";
+}
+function verificar(){
+const box=$("vres");
+try{
+const marc=$("vm").value.split(",").map(parse);
+if(marc.length!=5||new Set(marc.map(nm)).size!=5)throw new Error("Debes dar exactamente 5 casillas distintas con “?”.");
+const pist=$("vp").value.split(",").filter(x=>x.trim()).map(x=>{const[a,b]=x.split("=");const s=parse(a);
+if(marc.some(m=>same(m,s)))throw new Error(nm(s)+" es una casilla “?” y no puede llevar número.");
+if(b===undefined||!/^\d+$/.test(b.trim()))throw new Error("Número no válido en “"+x.trim()+"”.");return[s,+b]});
+const s=resolver(marc,pist);
+let h=board(marc,pist)+'<p>Número de soluciones: <strong>'+s.length+'</strong></p>';
+s.forEach((x,i)=>h+='<p>Solución '+(i+1)+': '+solTxt(marc,x)+'</p>');
+h+=s.length==1?'<p class="ok">✔ El acertijo es válido (solución única).</p>':s.length?'<p class="bad">✘ No es válido: tiene varias soluciones.</p>':'<p class="bad">✘ El acertijo no tiene solución.</p>';
+box.innerHTML=h;
+}catch(e){box.innerHTML='<p class="bad">'+e.message+'</p>'}
+}
+$("dos").onchange=e=>{$("mn").disabled=$("mx").disabled=e.target.checked};
+$("gen").onclick=generarTodo;$("ver").onclick=verificar;$("prt").onclick=()=>window.print();
+$("showall").onchange=e=>document.querySelectorAll("#out details").forEach(d=>d.open=e.target.checked);
+generarTodo();verificar();
+</script>
+</body>
+</html>
