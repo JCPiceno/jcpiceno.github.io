@@ -14,87 +14,58 @@
   main { max-width: 960px; margin: 0 auto; padding: 32px 20px 60px; }
   h1 { margin: 0 0 4px; font-size: 1.8rem; }
   .sub { color: var(--muted); margin-bottom: 20px; }
-  .bar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px; }
-  input[type=search] { flex:1; min-width:200px; padding:10px 14px; border-radius:10px; border:1px solid var(--border); background:var(--card); color:var(--text); font-size:1rem; }
-  button { padding:10px 16px; border-radius:10px; border:none; background:var(--accent); color:#fff; font-size:.95rem; cursor:pointer; }
-  button:hover { opacity:.9; }
+  input[type=search] { width:100%; padding:10px 14px; margin-bottom:20px; border-radius:10px; border:1px solid var(--border); background:var(--card); color:var(--text); font-size:1rem; }
   .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:12px; }
-  a.card { display:block; padding:16px; background:var(--card); border:1px solid var(--border); border-radius:12px; color:var(--text); text-decoration:none; transition:transform .12s, border-color .12s; }
+  a.card { display:block; padding:18px 16px; background:var(--card); border:1px solid var(--border); border-radius:12px; color:var(--text); text-decoration:none; transition:transform .12s, border-color .12s; }
   a.card:hover { transform: translateY(-2px); border-color: var(--accent); }
-  .name { font-weight:600; word-break:break-word; }
-  .path { font-size:.8rem; color:var(--muted); margin-top:4px; word-break:break-all; }
+  .name { font-weight:600; }
   .empty { color:var(--muted); padding:30px 0; text-align:center; }
-  .count { color:var(--muted); font-size:.9rem; margin-bottom:12px; }
 </style>
 </head>
 <body>
 <main>
   <h1>🎮 Índice de Juegos</h1>
-  <div class="sub">Todos los archivos .html de esta carpeta</div>
-
-  <div class="bar">
-    <input type="search" id="q" placeholder="Buscar...">
-    <button id="scan">Actualizar lista</button>
-  </div>
-  <input type="file" id="picker" webkitdirectory multiple hidden>
-
-  <div class="count" id="count"></div>
+  <div class="sub" id="count"></div>
+  <input type="search" id="q" placeholder="Buscar...">
   <div class="grid" id="list"></div>
-  <div class="empty" id="empty" hidden>
-    Aún no hay lista. Pulsa <b>Actualizar lista</b> y selecciona esta misma carpeta (Juegos).
-    Solo se leen los nombres de los archivos; no se sube nada.
-  </div>
+  <div class="empty" id="empty" hidden>Sin resultados.</div>
 </main>
 
 <script>
-const KEY = "indice_juegos_v1";
-let files = [];
+// Para agregar un juego nuevo, añade una línea: ["Título", "archivo.html"],
+const JUEGOS = [
+  ["Acertijos de ajedrez",   "acertijos_ajedrez.html"],
+  ["Caballeros y escuderos", "caballeros_escuderos.html"],
+  ["Laberinto",              "laberinto.html"],
+  ["Mapas",                  "mapas.html"],
+  ["Meowdoku",               "meowdoku.html"],
+  ["Monedas",                "monedas.html"],
+  ["Problemas de tarjetas",  "problemas-de-tarjetas.html"],
+  ["Simulador",              "simulador.html"],
+  ["Sudoku Killer",          "sudoku-killer.html"],
+];
 
-try { files = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { files = []; }
-
-const $ = id => document.getElementById(id);
+const list = document.getElementById("list");
+const q = document.getElementById("q");
 
 function render() {
-  const term = $("q").value.trim().toLowerCase();
-  const shown = files.filter(f => f.toLowerCase().includes(term));
-  $("list").innerHTML = "";
-  $("empty").hidden = files.length > 0;
-  $("count").textContent = files.length ? shown.length + " de " + files.length + " archivos" : "";
-  shown.forEach(f => {
+  const term = q.value.trim().toLowerCase();
+  const shown = JUEGOS.filter(([t, f]) => (t + " " + f).toLowerCase().includes(term));
+  list.innerHTML = "";
+  document.getElementById("empty").hidden = shown.length > 0;
+  document.getElementById("count").textContent = JUEGOS.length + " juegos";
+  shown.forEach(([titulo, archivo]) => {
     const a = document.createElement("a");
     a.className = "card";
-    a.href = f.split("/").map(encodeURIComponent).join("/");
-    const parts = f.split("/");
-    const base = parts.pop().replace(/\.html?$/i, "");
+    a.href = encodeURI(archivo);
     const n = document.createElement("div");
     n.className = "name";
-    n.textContent = base;
-    a.appendChild(n);
-    if (parts.length) {
-      const p = document.createElement("div");
-      p.className = "path";
-      p.textContent = parts.join("/") + "/";
-      a.appendChild(p);
-    }
-    $("list").appendChild(a);
+    n.textContent = titulo;
+    a.append(n);
+    list.appendChild(a);
   });
 }
-
-$("scan").onclick = () => $("picker").click();
-
-$("picker").onchange = e => {
-  const found = [];
-  for (const file of e.target.files) {
-    const rel = file.webkitRelativePath.split("/").slice(1).join("/"); // quita el nombre de la carpeta raíz
-    if (/\.html?$/i.test(rel) && rel.toLowerCase() !== "index.html") found.push(rel);
-  }
-  found.sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
-  files = found;
-  try { localStorage.setItem(KEY, JSON.stringify(files)); } catch (e) {}
-  render();
-};
-
-$("q").oninput = render;
+q.addEventListener("input", render);
 render();
 </script>
 </body>
