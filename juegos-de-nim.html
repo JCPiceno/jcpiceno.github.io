@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Juegos de Nim</title>
+<style>
+:root{--bg:#eef3f1;--surface:#fff;--ink:#15302b;--muted:#587068;--line:#cddbd6;--stone:#1f7a6a;--pick:#e0572f;--ok:#1f9d55;--bad:#c0392b;--sel:#1f6fe0;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1a18;--surface:#16262a;--ink:#e9f3f0;--muted:#97b2aa;--line:#2b4540;--stone:#3fc7ae;--pick:#ff8a5f;--ok:#3ddc84;--bad:#ff7a6b;--sel:#6aa5ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1a18;--surface:#16262a;--ink:#e9f3f0;--muted:#97b2aa;--line:#2b4540;--stone:#3fc7ae;--pick:#ff8a5f;--ok:#3ddc84;--bad:#ff7a6b;--sel:#6aa5ff;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(1.6rem,4vw,2.4rem);margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 14px;line-height:1.45}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px}
+.bar label{display:flex;gap:6px;align-items:center;font-size:.95rem}
+button,select{font:inherit;color:var(--ink);cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);font-weight:700}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+.rules{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px;line-height:1.45}
+.status{font-size:1.2rem;font-weight:700;margin:0 0 10px;min-height:1.5em}
+.status.win{color:var(--ok)}.status.lose{color:var(--bad)}
+.heaps{display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.heap{display:flex;align-items:center;gap:12px}
+.heap.sticks{justify-content:center}
+.hl{width:6.5em;color:var(--muted);font-size:.95rem;flex:none}
+.sticks .hl{display:none}
+.items{display:flex;flex-wrap:wrap;gap:6px}
+.stone,.stick{border:0;padding:0;background:var(--stone);flex:none}
+.stone{width:34px;height:34px;border-radius:50%}
+.stick{width:12px;height:44px;border-radius:4px}
+.stone.pick,.stick.pick{background:var(--pick);transform:scale(.88)}
+.static{cursor:default}
+.act{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.msg{color:var(--muted);line-height:1.5;margin:6px 0}
+.log{color:var(--muted);font-size:.95rem;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>Juegos de Nim</h1>
+<p class="sub">Juega contra el ordenador. Quien domina el patrón siempre gana, a ver si lo descubres.</p>
+
+<div class="bar">
+<label>Juego
+<select id="game">
+<option value="clasico">Nim clásico</option>
+<option value="marienbad">Marienbad</option>
+<option value="resta">Nim de resta</option>
+<option value="wythoff">Nim de Wythoff</option>
+</select></label>
+<label>Rival
+<select id="level"><option value="1">Principiante</option><option value="2" selected>Medio</option><option value="3">Experto</option></select></label>
+<label>Empieza
+<select id="first"><option value="p">Tú</option><option value="c">Ordenador</option></select></label>
+<label id="misWrap"><input type="checkbox" id="mis"> Pierde quien tome el último</label>
+<button id="new" class="main" type="button">Juego nuevo</button>
+<button id="theme" type="button" aria-label="Cambiar entre modo claro y oscuro">Claro/oscuro</button>
+</div>
+
+<div class="rules" id="rules"></div>
+<p class="status" id="status" role="status"></p>
+<div class="heaps" id="heaps"></div>
+<div class="act" id="act"></div>
+<div class="act">
+<button id="hint" type="button">Pista</button>
+<label><input type="checkbox" id="nsum"> Mostrar nim-suma</label>
+</div>
+<p class="msg" id="msg"></p>
+<p class="log" id="log"></p>
+</main>
+
+<script>
+(function(){
+var RULES={
+clasico:"Hay varios montones. En tu turno quitas todas las fichas que quieras, pero de un solo montón (al menos una).",
+marienbad:"Cuatro filas de palillos: 1, 3, 5 y 7. En tu turno quitas los palillos que quieras de una sola fila (al menos uno).",
+resta:"Hay un solo montón. En tu turno quitas entre 1 y K fichas, siendo K el máximo indicado.",
+wythoff:"Hay dos montones. En tu turno quitas fichas de un solo montón, o la misma cantidad de los dos a la vez."};
+var $=function(i){return document.getElementById(i)};
+var rnd=function(n){return Math.floor(Math.random()*n)};
+var S={g:"clasico",heaps:[],k:3,mis:false,lvl:2,turn:"p",over:false,sel:null,memo:{},timer:null,last:null};
+
+function rules(){return S.g==="resta"?RULES.resta.replace("K",S.k):RULES[S.g]}
+function key(h){return S.g==="resta"?String(h[0]):h.slice().sort(function(a,b){return a-b}).join(",")}
+function moves(h){
+  var m=[],i,c;
+  if(S.g==="resta"){for(c=1;c<=Math.min(S.k,h[0]);c++)m.push({t:"h",h:0,c:c});return m}
+  for(i=0;i<h.length;i++)for(c=1;c<=h[i];c++)m.push({t:"h",h:i,c:c});
+  if(S.g==="wythoff")for(c=1;c<=Math.min(h[0],h[1]);c++)m.push({t:"b",c:c});
+  return m;
+}
+function apply(h,m){var n=h.slice();if(m.t==="h")n[m.h]-=m.c;else{n[0]-=m.c;n[1]-=m.c}return n}
+// true si quien mueve en esa posición puede ganar
+function win(h){
+  var k=key(h);if(k in S.memo)return S.memo[k];
+  var ms=moves(h),r;
+  if(!ms.length)r=S.mis;
+  else{r=false;for(var i=0;i<ms.length;i++){if(!win(apply(h,ms[i]))){r=true;break}}}
+  return S.memo[k]=r;
+}
+function winning(h){return moves(h).filter(function(m){return !win(apply(h,m))})}
+function total(m){return m.t==="b"?2*m.c:m.c}
+function pickAI(){
+  var ms=moves(S.heaps),w=winning(S.heaps),perfect=S.lvl===3||(S.lvl===2&&Math.random()<.65);
+  if(perfect&&w.length)return w[rnd(w.length)];
+  if(perfect){var min=Math.min.apply(null,ms.map(total));ms=ms.filter(function(m){return total(m)===min})}
+  return ms[rnd(ms.length)];
+}
+function name(i){return (S.g==="marienbad"?"fila ":"montón ")+(i+1)}
+function describe(m){
+  if(m.t==="b")return "quitó "+m.c+" de cada montón";
+  return "quitó "+m.c+(S.g==="resta"?"":" del "+name(m.h));
+}
+
+function newGame(){
+  clearTimeout(S.timer);
+  S.g=$("game").value;S.lvl=+$("level").value;
+  $("mis").disabled=S.g==="wythoff";
+  S.mis=S.g!=="wythoff"&&$("mis").checked;
+  S.memo={};S.sel=null;S.over=false;S.last=null;
+  var i,n;
+  if(S.g==="clasico"){n=3+rnd(2);S.heaps=[];for(i=0;i<n;i++)S.heaps.push(1+rnd(8))}
+  else if(S.g==="marienbad")S.heaps=[1,3,5,7];
+  else if(S.g==="resta"){S.k=2+rnd(4);S.heaps=[15+rnd(11)]}
+  else S.heaps=[4+rnd(9),4+rnd(9)];
+  S.turn=$("first").value;
+  $("rules").textContent=rules()+(S.mis?" Atención: en esta partida pierde quien se lleve el último.":" Gana quien se lleve el último.");
+  $("msg").textContent="";$("log").textContent="";
+  render();
+  if(S.turn==="c")later();
+}
+function later(){S.timer=setTimeout(function(){
+  var m=pickAI();S.heaps=apply(S.heaps,m);S.last="El ordenador "+describe(m)+".";
+  $("log").textContent=S.last;afterMove("c");
+},750)}
+function afterMove(who){
+  S.sel=null;
+  if(!moves(S.heaps).length){S.over=true;S.winner=S.mis?(who==="p"?"c":"p"):who}
+  else S.turn=who==="p"?"c":"p";
+  render();
+  if(!S.over&&S.turn==="c")later();
+}
+function play(m){
+  if(S.over||S.turn!=="p")return;
+  S.heaps=apply(S.heaps,m);$("msg").textContent="";
+  $("log").textContent="Tú "+describe(m).replace("quitó","quitaste")+".";
+  afterMove("p");
+}
+
+function render(){
+  var box=$("heaps"),act=$("act"),i,j;
+  box.innerHTML="";act.innerHTML="";
+  var mine=!S.over&&S.turn==="p";
+  S.heaps.forEach(function(n,h){
+    var row=document.createElement("div");row.className="heap"+(S.g==="marienbad"?" sticks":"");
+    row.innerHTML='<span class="hl">'+(S.g==="resta"?"Montón":name(h).charAt(0).toUpperCase()+name(h).slice(1))+' ('+n+')</span>';
+    var it=document.createElement("div");it.className="items";
+    for(j=0;j<n;j++){
+      var b=document.createElement("button");b.type="button";
+      b.className=(S.g==="marienbad"?"stick":"stone")+(S.sel&&S.sel.h===h&&j>=S.sel.i?" pick":"");
+      b.setAttribute("aria-label",name(h)+", ficha "+(j+1));
+      if(S.g==="resta"||!mine)b.classList.add("static");
+      if(S.g!=="resta"&&mine)b.addEventListener("click",pickFn(h,j));
+      it.appendChild(b);
+    }
+    row.appendChild(it);box.appendChild(row);
+  });
+  if(mine){
+    if(S.g==="resta"){
+      for(i=1;i<=Math.min(S.k,S.heaps[0]);i++)act.appendChild(btn("Quitar "+i,(function(c){return function(){play({t:"h",h:0,c:c})}})(i)));
+    }else{
+      var c=S.sel?S.heaps[S.sel.h]-S.sel.i:0;
+      var b=btn(c?"Quitar "+c+" del "+name(S.sel.h):"Toca una ficha para elegir",function(){play({t:"h",h:S.sel.h,c:c})});
+      b.className="main";b.disabled=!c;act.appendChild(b);
+      if(S.g==="wythoff"&&Math.min(S.heaps[0],S.heaps[1])>0){
+        var sl=document.createElement("select");sl.id="both";sl.setAttribute("aria-label","Cantidad de cada montón");
+        for(i=1;i<=Math.min(S.heaps[0],S.heaps[1]);i++){var o=document.createElement("option");o.textContent=i;sl.appendChild(o)}
+        act.appendChild(sl);
+        act.appendChild(btn("Quitar de ambos",function(){play({t:"b",c:+$("both").value})}));
+      }
+    }
+  }
+  var st=$("status");st.className="status";
+  if(S.over){var w=S.winner==="p";st.textContent=w?"¡Ganaste!":"Gana el ordenador.";st.classList.add(w?"win":"lose")}
+  else st.textContent=S.turn==="p"?"Tu turno":"Turno del ordenador…";
+  $("hint").disabled=!mine;
+  nsum();
+}
+function pickFn(h,j){return function(){S.sel={h:h,i:j};render()}}
+function btn(t,f){var b=document.createElement("button");b.type="button";b.textContent=t;b.addEventListener("click",f);return b}
+function nsum(){
+  var el=$("msg");
+  if(!$("nsum").checked||S.over||S.g==="resta"||S.g==="wythoff"){if(!S.hintOn)el.textContent=S.hintOn?el.textContent:"";return}
+  var x=S.heaps.reduce(function(a,b){return a^b},0);
+  el.textContent="Nim-suma: "+S.heaps.join(" ⊕ ")+" = "+x+" (en binario, "+x.toString(2)+"). "+(S.mis?"":(x===0?"Es 0: quien mueve está en posición perdedora.":"No es 0: quien mueve puede ganar dejándola en 0."));
+}
+$("hint").addEventListener("click",function(){
+  if(S.over||S.turn!=="p")return;
+  var w=winning(S.heaps),el=$("msg");
+  if(!w.length){el.textContent="Estás en posición perdedora: si el rival juega bien, perderás. Juega y espera un error.";return}
+  var m=w[0];
+  el.textContent="Jugada ganadora: "+(m.t==="b"?"quita "+m.c+" de cada montón.":"quita "+m.c+(S.g==="resta"?".":" del "+name(m.h)+"."));
+});
+$("nsum").addEventListener("change",function(){$("msg").textContent="";nsum()});
+$("new").addEventListener("click",newGame);
+["game","level","first","mis"].forEach(function(id){$(id).addEventListener("change",newGame)});
+$("theme").addEventListener("click",function(){
+  var r=document.documentElement,d=r.getAttribute("data-theme")==="dark"||(!r.getAttribute("data-theme")&&matchMedia("(prefers-color-scheme: dark)").matches);
+  r.setAttribute("data-theme",d?"light":"dark");
+});
+newGame();
+})();
+</script>
+</body>
+</html>

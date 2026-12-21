@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mosaico libre con restricciones</title>
+<style>
+:root{--bg:#f3eef0;--surface:#fff;--ink:#2a1a24;--muted:#6f5a66;--line:#d9c9d1;--empty:#ece3e8;--sel:#1f6fe0;--ok:#1f9d55;--bad:#c0392b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1519;--surface:#2a1e25;--ink:#f6ecf1;--muted:#bba6b1;--line:#4a3841;--empty:#35272f;--sel:#6aa5ff;--ok:#3ddc84;--bad:#ff7a6b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1d1519;--surface:#2a1e25;--ink:#f6ecf1;--muted:#bba6b1;--line:#4a3841;--empty:#35272f;--sel:#6aa5ff;--ok:#3ddc84;--bad:#ff7a6b;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(1.6rem,4vw,2.4rem);margin:0 0 4px}
+h2{font-size:1.1rem;margin:14px 0 6px}
+.sub{color:var(--muted);margin:0 0 14px;line-height:1.45}
+button,select,input[type=number]{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--surface);font-weight:700}
+button,select{cursor:pointer}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px}
+summary{cursor:pointer;font-weight:700}
+.row,.tray,.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:8px 0}
+.row label{display:flex;gap:6px;align-items:center}
+input[type=number]{width:4.2em}
+.chip{display:inline-block;width:18px;height:18px;border-radius:4px;vertical-align:middle}
+table{border-collapse:collapse}
+td,th{padding:4px 8px;text-align:center}
+input[type=checkbox]{width:20px;height:20px}
+.pc{display:flex;align-items:center;gap:8px;padding:8px 12px}
+.pc.on{border-color:var(--sel);box-shadow:0 0 0 3px var(--sel)}
+.pc:disabled{opacity:.35;cursor:not-allowed}
+.mini{display:flex;gap:2px}.mini i{display:block;width:12px;height:12px;border-radius:3px}
+.board{display:grid;width:min(100%,490px);aspect-ratio:1;margin:0 auto 12px;background:var(--line);padding:4px;border-radius:12px;touch-action:manipulation}
+.c{padding:0;border-radius:0;border:3px solid;min-width:0;background:var(--empty);border-color:var(--line);font-weight:400}
+.c.ok{outline:3px solid var(--ok);outline-offset:-3px;z-index:1}
+.c.no,.c.bad{outline:3px solid var(--bad);outline-offset:-3px;z-index:1}
+.c.bad{background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.28) 0 5px,transparent 5px 10px)}
+.info{font-weight:700;margin:6px 0}
+.msg{min-height:1.5em;margin:6px 0;font-weight:700}
+.msg.win{color:var(--ok);font-size:1.2rem}
+.help{color:var(--muted);line-height:1.5;font-size:.95rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Mosaico libre</h1>
+<p class="sub">Diseña tu propio reto: elige el tablero, las piezas y qué colores no pueden tocarse. Después intenta resolverlo.</p>
+
+<details open id="cfg">
+<summary>Configurar el reto</summary>
+<div class="row">
+<label>Tablero <select id="size"></select></label>
+<label><input type="checkbox" id="corn" checked> Las esquinas también cuentan como tocarse</label>
+</div>
+<h2>Piezas de cada color</h2>
+<div class="row" id="counts"></div>
+<p class="info" id="area"></p>
+<h2>Colores que no pueden tocarse</h2>
+<table id="mx" aria-label="Pares de colores que no pueden tocarse"></table>
+<p class="help">La casilla de la diagonal impide que dos piezas distintas del mismo color se toquen.</p>
+<div class="bar">
+<button id="apply" class="main" type="button">Empezar con esta configuración</button>
+<button id="ex" type="button">Cargar ejemplo</button>
+<button id="solve" type="button">Buscar solución</button>
+</div>
+</details>
+
+<div class="tray" id="tray"></div>
+<div class="bar">
+<button id="rot" type="button">Girar pieza</button>
+<button id="reset" type="button">Reiniciar</button>
+<button id="peek" type="button" disabled>Ver solución encontrada</button>
+<button id="theme" type="button" aria-label="Cambiar entre modo claro y oscuro">Claro/oscuro</button>
+</div>
+<p class="info" id="info"></p>
+<div class="board" id="board"></div>
+<p class="msg" id="msg" role="status"></p>
+<p class="help">Elige un tipo de pieza, gírala si hace falta y toca una casilla vacía: la pieza se coloca con su extremo izquierdo o superior ahí. Toca una pieza colocada para quitarla. Las casillas rayadas en rojo marcan piezas que se tocan sin deber.</p>
+</main>
+
+<script>
+(function(){
+var TY={1:["#22c322","#0b6b0b","Verde"],2:["#ffd400","#c97f00","Amarilla"],3:["#ec3fa8","#8a1565","Rosa"],4:["#3b82f6","#1d3fb5","Azul"],5:["#8b5cf6","#4c2a9c","Violeta"]};
+var $=function(i){return document.getElementById(i)};
+var N,cnt,forbid,corners,board,pieces,left,sel,horiz=true,peek=false,saved=null,uid,found=null;
+
+function emptyF(){var f=[],i;for(i=0;i<6;i++)f.push([false,false,false,false,false,false]);return f}
+function buildUI(){
+  var s=$("size"),i,j;
+  for(i=4;i<=8;i++){var o=document.createElement("option");o.value=i;o.textContent=i+"×"+i;if(i===6)o.selected=true;s.appendChild(o)}
+  var cs=$("counts");
+  for(i=1;i<=5;i++){
+    var l=document.createElement("label");
+    l.innerHTML='<span class="chip" style="background:'+TY[i][0]+'"></span>'+TY[i][2]+' de '+i+' <input type="number" min="0" max="12" value="0" id="n'+i+'" aria-label="Cantidad de piezas '+TY[i][2].toLowerCase()+'s">';
+    cs.appendChild(l);
+  }
+  var t='<tr><th></th>';
+  for(i=1;i<=5;i++)t+='<th><span class="chip" style="background:'+TY[i][0]+'"></span></th>';
+  t+='</tr>';
+  for(i=1;i<=5;i++){
+    t+='<tr><th><span class="chip" style="background:'+TY[i][0]+'"></span></th>';
+    for(j=1;j<=5;j++)t+=j>=i?'<td><input type="checkbox" data-i="'+i+'" data-j="'+j+'" aria-label="'+TY[i][2]+' con '+TY[j][2].toLowerCase()+'"></td>':'<td></td>';
+    t+='</tr>';
+  }
+  $("mx").innerHTML=t;
+  document.querySelectorAll("#counts input").forEach(function(e){e.addEventListener("input",areaTxt)});
+  $("size").addEventListener("change",areaTxt);
+}
+function readCfg(){
+  var n=+$("size").value,c=[0],f=emptyF(),i;
+  for(i=1;i<=5;i++)c.push(Math.max(0,Math.min(12,parseInt($("n"+i).value,10)||0)));
+  document.querySelectorAll("#mx input").forEach(function(e){if(e.checked){var a=+e.dataset.i,b=+e.dataset.j;f[a][b]=f[b][a]=true}});
+  return {N:n,cnt:c,forbid:f,corners:$("corn").checked};
+}
+function areaOf(c){var a=0;for(var i=1;i<=5;i++)a+=i*c[i];return a}
+function areaTxt(){var c=readCfg();$("area").textContent="Las piezas ocupan "+areaOf(c.cnt)+" casillas de "+c.N*c.N+(areaOf(c.cnt)>c.N*c.N?". Sobran casillas: no caben.":".")}
+function setUI(n,c,pairs,corn){
+  $("size").value=n;for(var i=1;i<=5;i++)$("n"+i).value=c[i];
+  document.querySelectorAll("#mx input").forEach(function(e){
+    var a=+e.dataset.i,b=+e.dataset.j;e.checked=pairs.some(function(p){return (p[0]===a&&p[1]===b)||(p[0]===b&&p[1]===a)});
+  });
+  $("corn").checked=corn;areaTxt();
+}
+function apply(){
+  var c=readCfg();
+  if(areaOf(c.cnt)===0){$("msg").textContent="Añade al menos una pieza.";return}
+  N=c.N;cnt=c.cnt;forbid=c.forbid;corners=c.corners;found=null;$("peek").disabled=true;
+  reset();$("cfg").open=false;
+}
+function reset(){
+  board=[];for(var i=0;i<N*N;i++)board.push(-1);
+  pieces={};left=cnt.slice();uid=0;peek=false;saved=null;
+  sel=firstSel();$("peek").textContent="Ver solución encontrada";$("msg").textContent="";$("msg").className="msg";
+  render();
+}
+function firstSel(){return [5,4,3,2,1].filter(function(l){return left[l]>0})[0]||null}
+function cellsOf(r,c,len,h){var o=[];for(var i=0;i<len;i++)o.push(h?[r,c+i]:[r+i,c]);return o}
+function fits(r,c,len,h){return cellsOf(r,c,len,h).every(function(p){return p[0]<N&&p[1]<N&&board[p[0]*N+p[1]]<0})}
+function put(r,c,len,h){var id=uid++;pieces[id]=len;cellsOf(r,c,len,h).forEach(function(p){board[p[0]*N+p[1]]=id});left[len]--}
+function dirs(){var d=[[0,1],[1,0]];return corners?d.concat([[1,1],[1,-1]]):d}
+function conflicts(){
+  var bad={},pairs={},n=0,r,c;
+  for(r=0;r<N;r++)for(c=0;c<N;c++){
+    var id=board[r*N+c];if(id<0)continue;
+    dirs().forEach(function(d){
+      var rr=r+d[0],cc=c+d[1];if(rr<0||cc<0||rr>=N||cc>=N)return;
+      var id2=board[rr*N+cc];
+      if(id2>=0&&id2!==id&&forbid[pieces[id]][pieces[id2]]){
+        bad[r*N+c]=bad[rr*N+cc]=1;
+        var k=Math.min(id,id2)+"-"+Math.max(id,id2);if(!pairs[k]){pairs[k]=1;n++}
+      }
+    });
+  }
+  return {cells:bad,n:n};
+}
+function tap(r,c){
+  if(peek)return;
+  var id=board[r*N+c],m=$("msg");m.className="msg";m.textContent="";
+  if(id>=0){left[pieces[id]]++;board=board.map(function(v){return v===id?-1:v});delete pieces[id];if(!sel)sel=firstSel();render();return}
+  if(!sel||left[sel]<1){m.textContent="Elige primero un tipo de pieza.";return}
+  if(!fits(r,c,sel,horiz)){m.textContent="Esa pieza no cabe ahí.";return}
+  put(r,c,sel,horiz);if(left[sel]<1)sel=firstSel();
+  render();
+}
+function preview(r,c,on){
+  var cs=$("board").children,i;
+  for(i=0;i<cs.length;i++)cs[i].classList.remove("ok","no");
+  if(!on||peek||!sel||left[sel]<1||board[r*N+c]>=0)return;
+  var good=fits(r,c,sel,horiz);
+  cellsOf(r,c,sel,horiz).forEach(function(p){if(p[0]<N&&p[1]<N)cs[p[0]*N+p[1]].classList.add(good?"ok":"no")});
+}
+function render(){
+  var t=$("tray");t.innerHTML="";
+  [5,4,3,2,1].filter(function(l){return cnt[l]>0}).forEach(function(l){
+    var b=document.createElement("button");b.type="button";
+    b.className="pc"+(sel===l?" on":"");b.disabled=left[l]<1||peek;
+    var mini="";for(var i=0;i<l;i++)mini+='<i style="background:'+TY[l][0]+'"></i>';
+    b.innerHTML='<span class="mini">'+mini+'</span>'+TY[l][2]+' ×'+left[l];
+    b.setAttribute("aria-label",TY[l][2]+", pieza de "+l+", quedan "+left[l]);
+    b.addEventListener("click",function(){sel=l;render()});
+    t.appendChild(b);
+  });
+  var cf=conflicts(),bd=$("board");bd.innerHTML="";bd.style.gridTemplateColumns="repeat("+N+",1fr)";
+  for(var r=0;r<N;r++)for(var c=0;c<N;c++)(function(r,c){
+    var id=board[r*N+c],d=document.createElement("button");d.type="button";d.className="c";
+    d.setAttribute("aria-label","Casilla fila "+(r+1)+", columna "+(c+1));
+    if(id>=0){
+      var ty=TY[pieces[id]];d.style.backgroundColor=ty[0];
+      if(cf.cells[r*N+c]&&!peek)d.classList.add("bad");
+      var side=function(rr,cc){return (rr>=0&&rr<N&&cc>=0&&cc<N&&board[rr*N+cc]===id)?ty[0]:ty[1]};
+      d.style.borderColor=side(r-1,c)+" "+side(r,c+1)+" "+side(r+1,c)+" "+side(r,c-1);
+    }
+    d.addEventListener("click",function(){tap(r,c)});
+    d.addEventListener("mouseenter",function(){preview(r,c,true)});
+    d.addEventListener("mouseleave",function(){preview(r,c,false)});
+    bd.appendChild(d);
+  })(r,c);
+  var rest=0,i;for(i=1;i<=5;i++)rest+=left[i];
+  var free=board.filter(function(v){return v<0}).length;
+  $("info").textContent="Piezas por colocar: "+rest+" · Contactos prohibidos: "+(peek?0:cf.n)+" · Casillas libres: "+free;
+  if(!peek&&rest===0&&cf.n===0){$("msg").className="msg win";$("msg").textContent="¡Reto superado! Todas las piezas están colocadas sin contactos prohibidos."}
+}
+/* ---------- buscador de soluciones ---------- */
+function solve(){
+  var b=[],left2=cnt.slice(),nodes=0,res=null,aborted=false,stack=[],i,LIM=2500000;
+  for(i=0;i<N*N;i++)b.push(0);
+  var holes=N*N-areaOf(cnt);
+  if(holes<0)return {status:"no"};
+  var D=[[-1,0],[1,0],[0,-1],[0,1]];if(corners)D=D.concat([[-1,-1],[-1,1],[1,-1],[1,1]]);
+  function okPlace(cs,l){
+    for(var a=0;a<cs.length;a++)for(var d=0;d<D.length;d++){
+      var rr=cs[a][0]+D[d][0],cc=cs[a][1]+D[d][1];
+      if(rr<0||cc<0||rr>=N||cc>=N)continue;
+      var v=b[rr*N+cc];
+      if(v>0&&v<10&&forbid[l][v]&&!cs.some(function(q){return q[0]===rr&&q[1]===cc}))return false;
+    }
+    return true;
+  }
+  function go(pos,hl){
+    if(res||aborted)return;
+    if(++nodes>LIM){aborted=true;return}
+    while(pos<N*N&&b[pos])pos++;
+    if(pos===N*N){res=stack.slice();return}
+    var r=Math.floor(pos/N),c=pos%N;
+    for(var l=5;l>=1;l--){
+      if(!left2[l])continue;
+      for(var h=0;h<2;h++){
+        if(l===1&&h)continue;
+        var cs=cellsOf(r,c,l,!!h);
+        if(!cs.every(function(p){return p[0]<N&&p[1]<N&&!b[p[0]*N+p[1]]}))continue;
+        if(!okPlace(cs,l))continue;
+        cs.forEach(function(p){b[p[0]*N+p[1]]=l});left2[l]--;stack.push([r,c,l,h]);
+        go(pos+1,hl);
+        stack.pop();cs.forEach(function(p){b[p[0]*N+p[1]]=0});left2[l]++;
+        if(res||aborted)return;
+      }
+    }
+    if(hl>0){b[pos]=99;go(pos+1,hl-1);b[pos]=0}
+  }
+  go(0,holes);
+  return {status:res?"yes":aborted?"unknown":"no",sol:res};
+}
+function doSolve(){
+  var c=readCfg();
+  if(c.N!==N||c.cnt.join()!==cnt.join()||c.corners!==corners||JSON.stringify(c.forbid)!==JSON.stringify(forbid)){apply()}
+  var m=$("msg");m.className="msg";m.textContent="Buscando…";
+  setTimeout(function(){
+    var r=solve();
+    if(r.status==="yes"){found=r.sol;$("peek").disabled=false;m.textContent="¡Hay solución! Pulsa «Ver solución encontrada» para verla."}
+    else if(r.status==="no"){found=null;$("peek").disabled=true;m.textContent="No existe ninguna solución con estas condiciones."}
+    else{found=null;$("peek").disabled=true;m.textContent="No encontré solución en el tiempo de búsqueda; puede que no exista."}
+  },30);
+}
+$("apply").addEventListener("click",apply);
+$("ex").addEventListener("click",function(){setUI(6,[0,7,4,3,3,0],[[4,3],[2,1]],true);apply()});
+$("solve").addEventListener("click",doSolve);
+$("reset").addEventListener("click",function(){if(cnt)reset()});
+$("rot").addEventListener("click",function(){horiz=!horiz;$("msg").className="msg";$("msg").textContent="Pieza en posición "+(horiz?"horizontal.":"vertical.")});
+$("peek").addEventListener("click",function(){
+  if(!found)return;
+  if(!peek){
+    saved={board:board.slice(),pieces:pieces,left:left,uid:uid,sel:sel};
+    board=board.map(function(){return -1});pieces={};left=cnt.slice();uid=0;
+    found.forEach(function(s){put(s[0],s[1],s[2],!!s[3])});
+    peek=true;$("peek").textContent="Volver a mi tablero";$("msg").textContent="";$("msg").className="msg";
+  }else{board=saved.board;pieces=saved.pieces;left=saved.left;uid=saved.uid;sel=saved.sel;peek=false;$("peek").textContent="Ver solución encontrada"}
+  render();
+});
+document.addEventListener("keydown",function(e){if((e.key==="r"||e.key==="R")&&e.target.tagName!=="INPUT")$("rot").click()});
+$("theme").addEventListener("click",function(){
+  var r=document.documentElement,d=r.getAttribute("data-theme")==="dark"||(!r.getAttribute("data-theme")&&matchMedia("(prefers-color-scheme: dark)").matches);
+  r.setAttribute("data-theme",d?"light":"dark");
+});
+buildUI();
+setUI(6,[0,7,4,3,3,0],[[4,3],[2,1]],true);
+apply();$("cfg").open=true;
+})();
+</script>
+</body>
+</html>
