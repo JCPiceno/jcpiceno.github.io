@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Torre de Hanoi</title>
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#f3f0e8; --surface:#e4dfd2; --text:#23303a; --muted:#5d6b75;
+  --wood:#8a6a48; --accent:#1f6f78; --accent-text:#ffffff; --line:#c9c2b0; --warn:#a33b2a;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#1b2227; --surface:#27313a; --text:#e8e4d8; --muted:#9aa8b2;
+    --wood:#a58760; --accent:#4fb3bd; --accent-text:#0f1a1d; --line:#3a4651; --warn:#f0907f;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#1b2227; --surface:#27313a; --text:#e8e4d8; --muted:#9aa8b2;
+  --wood:#a58760; --accent:#4fb3bd; --accent-text:#0f1a1d; --line:#3a4651; --warn:#f0907f;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Georgia,"Times New Roman",serif;line-height:1.5}
+main{max-width:680px;margin:0 auto;padding:20px 16px 32px}
+h1{font-size:1.9rem;margin:0 0 4px;letter-spacing:.01em}
+p.sub{margin:0 0 16px;color:var(--muted)}
+.stage{position:relative;height:250px;background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden;user-select:none;-webkit-user-select:none}
+.base{position:absolute;left:2%;right:2%;bottom:0;height:14px;background:var(--wood);border-radius:3px 3px 0 0}
+.peg{position:absolute;bottom:14px;width:8px;height:215px;margin-left:-4px;background:var(--wood);border-radius:4px 4px 0 0}
+.lbl{position:absolute;bottom:-1px;width:30px;margin-left:-15px;text-align:center;font:600 .8rem system-ui,sans-serif;color:var(--bg);z-index:2}
+.disc{position:absolute;height:24px;border-radius:12px;transform:translateX(-50%);
+  transition-property:left,bottom;transition-timing-function:ease-in-out;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.disc.sel{box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),0 0 0 3px var(--accent)}
+.zone{position:absolute;top:0;bottom:0;width:33.333%;background:transparent;border:0;border-radius:0;padding:0;z-index:3;cursor:pointer}
+.zone:hover{background:rgba(127,127,127,.10)}
+.zone:disabled{cursor:default;background:transparent}
+.zone:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+.controls{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;margin-top:16px;font-family:system-ui,sans-serif}
+button.btn,select{font:inherit;font-size:.95rem;padding:8px 16px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+button.main{background:var(--accent);color:var(--accent-text);border-color:var(--accent);font-weight:600}
+button.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.9rem}
+input[type=range]{width:120px;accent-color:var(--accent)}
+.info{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px 24px;font-family:system-ui,sans-serif}
+.info b{font-variant-numeric:tabular-nums}
+#msg{min-height:3em;margin-top:8px;font-family:system-ui,sans-serif;color:var(--muted)}
+#msg.err{color:var(--warn)}
+#msg.ok{color:var(--accent);font-weight:600}
+@media (prefers-reduced-motion:reduce){.disc{transition-duration:0s!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Torre de Hanoi</h1>
+  <p class="sub">Lleva toda la torre de la varilla A a la C. Toca una varilla para levantar su disco de arriba y toca otra para soltarlo. Un disco grande nunca va sobre uno pequeño.</p>
+
+  <div class="stage" id="stage">
+    <div class="base"></div>
+  </div>
+
+  <div class="controls">
+    <label>Discos
+      <select id="n"></select>
+    </label>
+    <button class="btn" id="reset">Reiniciar</button>
+    <button class="btn main" id="auto">Resolver automáticamente</button>
+    <label>Velocidad
+      <input type="range" id="speed" min="1" max="10" value="6" aria-label="Velocidad">
+    </label>
+  </div>
+
+  <div class="info">
+    <span>Movimientos: <b id="count">0</b></span>
+    <span>Mínimo posible: <b id="total">7</b> (2<sup>n</sup> − 1)</span>
+  </div>
+  <div id="msg" aria-live="polite"></div>
+</main>
+
+<script>
+const stage = document.getElementById('stage');
+const sel = document.getElementById('n');
+const autoBtn = document.getElementById('auto');
+const speed = document.getElementById('speed');
+const countEl = document.getElementById('count');
+const totalEl = document.getElementById('total');
+const msg = document.getElementById('msg');
+const NAMES = ['A','B','C'];
+const CENTER = p => 16.667 + 33.333 * p;
+const LEVEL_H = 26, BASE = 14, LIFT = BASE + 7 * LEVEL_H + 4;
+const IDLE_TEXT = 'Toca la varilla A para levantar el primer disco.';
+
+for (let i = 1; i <= 6; i++) {
+  const o = document.createElement('option');
+  o.value = i; o.textContent = i; if (i === 3) o.selected = true;
+  sel.appendChild(o);
+}
+
+const zones = [];
+for (let p = 0; p < 3; p++) {
+  const peg = document.createElement('div');
+  peg.className = 'peg'; peg.style.left = CENTER(p) + '%';
+  stage.appendChild(peg);
+  const l = document.createElement('div');
+  l.className = 'lbl'; l.textContent = NAMES[p]; l.style.left = CENTER(p) + '%';
+  stage.appendChild(l);
+  const z = document.createElement('button');
+  z.className = 'zone'; z.style.left = (33.333 * p) + '%';
+  z.setAttribute('aria-label', 'Varilla ' + NAMES[p]);
+  z.onclick = () => clickPeg(p);
+  stage.appendChild(z); zones.push(z);
+}
+
+let pegs, discEls, runId = 0, auto = false, paused = false, moves, done;
+let selPeg = null, busy = false, count = 0, won = false;
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const stepMs = () => Math.round(900 / (0.6 + Number(speed.value) * 0.5));
+const topOf = p => pegs[p][pegs[p].length - 1];
+const say = (t, cls) => { msg.textContent = t; msg.className = cls || ''; };
+const setCount = c => { count = c; countEl.textContent = c; };
+
+function place(el, peg, level) {
+  el.style.left = CENTER(peg) + '%';
+  el.style.bottom = (BASE + level * LEVEL_H) + 'px';
+}
+
+function solve(n, from, to, via, out) {
+  if (n === 0) return;
+  solve(n - 1, from, via, to, out);
+  out.push([from, to, n]);
+  solve(n - 1, via, to, from, out);
+}
+
+function lockZones(v) { zones.forEach(z => z.disabled = v); }
+
+function setup() {
+  runId++; auto = false; paused = false; busy = false; selPeg = null; won = false; done = 0;
+  stage.querySelectorAll('.disc').forEach(d => d.remove());
+  const n = Number(sel.value);
+  pegs = [[], [], []]; discEls = {};
+  for (let i = n; i >= 1; i--) {
+    const d = document.createElement('div');
+    d.className = 'disc';
+    d.style.width = (6 + i * 4.2) + '%';
+    d.style.background = 'hsl(' + Math.round((i - 1) * 52 + 8) + ',62%,52%)';
+    d.style.transitionDuration = '0s';
+    place(d, 0, pegs[0].length);
+    pegs[0].push(i); discEls[i] = d;
+    stage.appendChild(d);
+  }
+  moves = []; solve(n, 0, 2, 1, moves);
+  setCount(0); totalEl.textContent = moves.length;
+  lockZones(false);
+  autoBtn.textContent = 'Resolver automáticamente';
+  say(IDLE_TEXT);
+}
+
+async function moveDisc(from, to, id, lifted) {
+  const el = discEls[id], t = stepMs();
+  pegs[from].pop();
+  el.style.transitionDuration = t + 'ms';
+  if (!lifted) { el.style.bottom = LIFT + 'px'; await wait(t + 30); }
+  el.style.left = CENTER(to) + '%';
+  await wait(t + 30);
+  el.style.bottom = (BASE + pegs[to].length * LEVEL_H) + 'px';
+  pegs[to].push(id);
+  await wait(t + 30);
+}
+
+function finish() {
+  won = true;
+  const min = moves.length;
+  if (count === min) say('¡Perfecto! Lo lograste con el mínimo de movimientos: ' + min + '.', 'ok');
+  else say('¡Lo lograste en ' + count + ' movimientos! El mínimo posible es ' + min + '.', 'ok');
+}
+
+async function clickPeg(p) {
+  if (auto || busy || won) return;
+  const el0 = selPeg === null ? null : discEls[topOf(selPeg)];
+  if (selPeg === null) {
+    if (!pegs[p].length) { say('La varilla ' + NAMES[p] + ' está vacía. Elige una con discos.', 'err'); return; }
+    const id = topOf(p), el = discEls[id];
+    selPeg = p;
+    el.style.transitionDuration = stepMs() + 'ms';
+    el.style.bottom = LIFT + 'px';
+    el.classList.add('sel');
+    say('Disco ' + id + ' levantado. Toca la varilla donde quieres soltarlo.');
+    return;
+  }
+  const id = topOf(selPeg);
+  if (p === selPeg) {
+    el0.classList.remove('sel');
+    el0.style.bottom = (BASE + (pegs[p].length - 1) * LEVEL_H) + 'px';
+    selPeg = null; say(IDLE_TEXT); return;
+  }
+  const t = topOf(p);
+  if (t && t < id) {
+    say('No se puede: el disco ' + id + ' es más grande que el ' + t + '. Prueba con otra varilla.', 'err');
+    return;
+  }
+  busy = true;
+  el0.classList.remove('sel');
+  const from = selPeg; selPeg = null;
+  await moveDisc(from, p, id, true);
+  setCount(count + 1);
+  busy = false;
+  if (pegs[2].length === Number(sel.value)) finish();
+  else say('Movimiento listo. Toca una varilla para levantar otro disco.');
+}
+
+async function runAuto() {
+  const my = ++runId; auto = true; paused = false; lockZones(true);
+  autoBtn.textContent = 'Pausar';
+  while (done < moves.length) {
+    while (paused) { await wait(60); if (my !== runId) return; }
+    if (my !== runId) return;
+    const [f, t, id] = moves[done];
+    say('Disco ' + id + ': de ' + NAMES[f] + ' a ' + NAMES[t]);
+    await moveDisc(f, t, id, false);
+    if (my !== runId) return;
+    done++; setCount(done);
+  }
+  auto = false; lockZones(true); won = true;
+  say('¡Listo! La solución usa ' + moves.length + ' movimientos.', 'ok');
+  autoBtn.textContent = 'Resolver de nuevo';
+}
+
+autoBtn.onclick = () => {
+  if (auto) { paused = !paused; autoBtn.textContent = paused ? 'Continuar' : 'Pausar'; return; }
+  setup(); runAuto();
+};
+document.getElementById('reset').onclick = setup;
+sel.onchange = setup;
+setup();
+</script>
+</body>
+</html>

@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mapa Lógico Nivel 5</title>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+
+<style>
+body{
+    margin:20px;
+    font-family:Arial,sans-serif;
+    background:#f2f2f2;
+}
+
+h1{
+    text-align:center;
+}
+
+.container{
+    display:flex;
+    gap:20px;
+    align-items:flex-start;
+}
+
+.panel{
+    width:340px;
+    background:white;
+    padding:15px;
+    border-radius:10px;
+    box-shadow:0 2px 8px rgba(0,0,0,.15);
+}
+
+svg{
+    background:white;
+    border:2px solid #333;
+}
+
+.region{
+    fill:#dddddd;
+    stroke:#222;
+    stroke-width:2;
+    cursor:pointer;
+}
+
+.region:hover{
+    filter:brightness(.92);
+}
+
+.fixed{
+    stroke:#000;
+    stroke-width:4;
+    cursor:not-allowed;
+}
+
+.palette button{
+    width:42px;
+    height:42px;
+    border:none;
+    border-radius:50%;
+    cursor:pointer;
+    margin:4px;
+}
+
+.selected{
+    outline:4px solid black;
+}
+
+button.action{
+    width:100%;
+    margin-top:8px;
+    padding:10px;
+    border:none;
+    border-radius:6px;
+    color:white;
+    cursor:pointer;
+}
+
+#resetBtn{
+    background:#455A64;
+}
+
+#newBtn{
+    background:#2E7D32;
+}
+
+#status{
+    margin-top:12px;
+    font-weight:bold;
+    min-height:40px;
+}
+
+.ok{
+    color:green;
+}
+
+.error{
+    color:red;
+}
+
+#progress{
+    font-weight:bold;
+    margin-top:10px;
+}
+
+ul{
+    padding-left:20px;
+}
+
+text{
+    font-size:14px;
+    font-weight:bold;
+    pointer-events:none;
+    user-select:none;
+}
+</style>
+</head>
+<body>
+
+<h1>🧠 Mapa Lógico Nivel 5</h1>
+
+<div class="container">
+
+<div class="panel">
+
+<h3>Colores</h3>
+
+<div class="palette">
+
+<button class="color selected"
+data-color="#e53935"
+style="background:#e53935"></button>
+
+<button class="color"
+data-color="#1e88e5"
+style="background:#1e88e5"></button>
+
+<button class="color"
+data-color="#43a047"
+style="background:#43a047"></button>
+
+<button class="color"
+data-color="#fdd835"
+style="background:#fdd835"></button>
+
+</div>
+
+<button id="resetBtn" class="action">
+🔄 Reiniciar colores
+</button>
+
+<button id="newBtn" class="action">
+🗺️ Nuevo mapa
+</button>
+
+<div id="progress"></div>
+
+<h3>Regla principal</h3>
+
+<ul>
+<li>Dos regiones adyacentes no pueden compartir color.</li>
+</ul>
+
+<h3>Premisas</h3>
+<ul id="premises"></ul>
+
+<div id="status"></div>
+
+</div>
+
+<div>
+<svg
+id="mapa"
+width="1000"
+height="700"
+viewBox="0 0 1000 700">
+</svg>
+</div>
+
+</div>
+
+<script>
+
+const COLORS=[
+"#e53935",
+"#1e88e5",
+"#43a047",
+"#fdd835"
+];
+
+const COLOR_NAMES={
+"#e53935":"rojo",
+"#1e88e5":"azul",
+"#43a047":"verde",
+"#fdd835":"amarillo"
+};
+
+const REGIONS=
+"ABCDEFGHIJKLMNOPQRSTUVWXY".split("");
+
+let currentColor=COLORS[0];
+
+let state={};
+let adjacency={};
+let solution={};
+let rules=[];
+
+document
+.querySelectorAll(".color")
+.forEach(btn=>{
+
+btn.onclick=()=>{
+
+document
+.querySelectorAll(".color")
+.forEach(x=>
+x.classList.remove("selected")
+);
+
+btn.classList.add("selected");
+
+currentColor=
+btn.dataset.color;
+
+};
+
+});
+
+function colorName(c){
+
+return COLOR_NAMES[c];
+
+}
+
+function setStatus(text,type){
+
+const obj=
+document.getElementById("status");
+
+obj.className=type;
+obj.innerHTML=text;
+
+}
+
+function updateProgress(){
+
+const total=
+Object.keys(state).length;
+
+const completed=
+Object.values(state)
+.filter(x=>x!==null)
+.length;
+
+document
+.getElementById("progress")
+.innerHTML=
+`${completed} / ${total} regiones`;
+
+}
+
+function shareEdge(polyA,polyB){
+
+let matches=0;
+
+for(const a of polyA){
+
+for(const b of polyB){
+
+const dx=
+Math.abs(a[0]-b[0]);
+
+const dy=
+Math.abs(a[1]-b[1]);
+
+if(
+dx<0.1 &&
+dy<0.1
+){
+
+matches++;
+
+}
+
+}
+
+}
+
+return matches>=2;
+
+}
+
+function generateSolution(){
+
+const result={};
+
+function backtrack(index){
+
+if(index===REGIONS.length){
+return true;
+}
+
+const region=
+REGIONS[index];
+
+const shuffled=
+[...COLORS]
+.sort(
+()=>Math.random()-0.5
+);
+
+for(const color of shuffled){
+
+let valid=true;
+
+for(const n of adjacency[region]){
+
+if(
+result[n]===color
+){
+
+valid=false;
+break;
+
+}
+
+}
+
+if(!valid){
+continue;
+}
+
+result[region]=color;
+
+if(
+backtrack(index+1)
+){
+return true;
+}
+
+delete result[region];
+
+}
+
+return false;
+
+}
+
+backtrack(0);
+
+return result;
+
+}
+
+function strategicRegions(){
+
+return [...REGIONS]
+
+.sort(
+(a,b)=>
+adjacency[b].length -
+adjacency[a].length
+);
+
+}
+
+function ruleExists(type,a,b){
+
+return rules.some(r=>
+
+r.type===type &&
+
+(
+(r.a===a && r.b===b) ||
+(r.a===b && r.b===a)
+)
+
+);
+
+}
+
+function buildPremises(){
+
+rules=[];
+
+const strategic=
+strategicRegions();
+
+const hints=
+strategic.slice(0,2);
+
+hints.forEach(region=>{
+
+rules.push({
+
+type:"fixed",
+
+region,
+
+color:
+solution[region],
+
+text:
+`${region} es ${colorName(
+solution[region]
+)}`
+
+});
+
+});
+
+const regions=[...REGIONS];
+
+let attempts=0;
+
+while(
+rules.length<10 &&
+attempts<500
+){
+
+attempts++;
+
+const a=
+regions[
+Math.floor(
+Math.random()*
+regions.length
+)
+];
+
+const b=
+regions[
+Math.floor(
+Math.random()*
+regions.length
+)
+];
+
+if(a===b) continue;
+
+if(
+adjacency[a]
+.includes(b)
+){
+continue;
+}
+
+const relation=
+solution[a]===
+solution[b]
+? "same"
+: "different";
+
+if(
+ruleExists(
+relation,
+a,
+b
+)
+){
+continue;
+}
+
+rules.push({
+
+type:relation,
+a,
+b,
+
+text:
+
+relation==="same"
+
+? `${a} y ${b} tienen el mismo color`
+
+: `${a} y ${b} tienen colores distintos`
+
+});
+
+}
+
+renderPremises();
+
+}
+
+function renderPremises(){
+
+const ul=
+document.getElementById(
+"premises"
+);
+
+ul.innerHTML="";
+
+rules.forEach(rule=>{
+
+const li=
+document.createElement("li");
+
+li.textContent=
+rule.text;
+
+ul.appendChild(li);
+
+});
+
+}
+
+function applyFixedRegions(){
+
+rules
+.filter(
+r=>r.type==="fixed"
+)
+.forEach(rule=>{
+
+state[
+rule.region
+]=rule.color;
+
+const region=
+document.getElementById(
+rule.region
+);
+
+region.style.fill=
+rule.color;
+
+region.classList.add(
+"fixed"
+);
+
+});
+
+}
+
+function validateRules(){
+
+for(const rule of rules){
+
+if(
+rule.type==="fixed"
+){
+
+const value=
+state[
+rule.region
+];
+
+if(
+value &&
+value!==rule.color
+){
+
+return rule.text;
+
+}
+
+}
+
+if(
+rule.type==="same"
+){
+
+const a=
+state[rule.a];
+
+const b=
+state[rule.b];
+
+if(
+a &&
+b &&
+a!==b
+){
+
+return rule.text;
+
+}
+
+}
+
+if(
+rule.type==="different"
+){
+
+const a=
+state[rule.a];
+
+const b=
+state[rule.b];
+
+if(
+a &&
+b &&
+a===b
+){
+
+return rule.text;
+
+}
+
+}
+
+}
+
+return null;
+
+}
+
+function validateBoard(){
+
+document
+.querySelectorAll(".region")
+.forEach(r=>{
+r.style.stroke="#222";
+});
+
+for(const a in adjacency){
+
+for(const b of adjacency[a]){
+
+if(
+state[a] &&
+state[b] &&
+state[a]===state[b]
+){
+
+document.getElementById(a)
+.style.stroke="red";
+
+document.getElementById(b)
+.style.stroke="red";
+
+setStatus(
+`❌ Conflicto entre ${a} y ${b}`,
+"error"
+);
+
+return;
+
+}
+
+}
+
+}
+
+const error=
+validateRules();
+
+if(error){
+
+setStatus(
+`❌ Se incumple: ${error}`,
+"error"
+);
+
+return;
+
+}
+
+setStatus(
+"✅ Sin conflictos",
+"ok"
+);
+
+}
+
+function activateRegions(){
+
+document
+.querySelectorAll(".region")
+.forEach(region=>{
+
+region.onclick=()=>{
+
+if(
+region.classList
+.contains("fixed")
+){
+return;
+}
+
+region.style.fill=
+currentColor;
+
+state[
+region.id
+]=currentColor;
+
+updateProgress();
+validateBoard();
+
+};
+
+region.oncontextmenu=e=>{
+
+e.preventDefault();
+
+if(
+region.classList
+.contains("fixed")
+){
+return;
+}
+
+region.style.fill=
+"#dddddd";
+
+state[
+region.id
+]=null;
+
+updateProgress();
+validateBoard();
+
+};
+
+});
+
+}
+
+function generateMap(){
+
+state={};
+adjacency={};
+
+const svg=
+d3.select("#mapa");
+
+svg.selectAll("*").remove();
+
+const points=
+d3.range(25)
+.map(()=>[
+50+Math.random()*900,
+50+Math.random()*600
+]);
+
+const delaunay=
+d3.Delaunay.from(points);
+
+const voronoi=
+delaunay.voronoi([
+0,0,1000,700
+]);
+
+const cells=[];
+
+for(let i=0;i<25;i++){
+
+cells[i]=
+voronoi.cellPolygon(i);
+
+}
+
+for(let i=0;i<25;i++){
+
+adjacency[
+REGIONS[i]
+]=[];
+
+}
+
+for(let i=0;i<25;i++){
+
+for(let j=i+1;j<25;j++){
+
+if(
+shareEdge(
+cells[i],
+cells[j]
+)
+){
+
+adjacency[
+REGIONS[i]
+].push(
+REGIONS[j]
+);
+
+adjacency[
+REGIONS[j]
+].push(
+REGIONS[i]
+);
+
+}
+
+}
+
+}
+
+for(let i=0;i<25;i++){
+
+const id=
+REGIONS[i];
+
+state[id]=null;
+
+svg.append("polygon")
+.attr(
+"id",
+id
+)
+.attr(
+"class",
+"region"
+)
+.attr(
+"points",
+cells[i]
+.map(
+p=>p.join(",")
+)
+.join(" ")
+);
+
+svg.append("text")
+.attr(
+"x",
+points[i][0]
+)
+.attr(
+"y",
+points[i][1]
+)
+.attr(
+"text-anchor",
+"middle"
+)
+.text(id);
+
+}
+
+solution=
+generateSolution();
+
+buildPremises();
+
+activateRegions();
+
+applyFixedRegions();
+
+updateProgress();
+
+setStatus(
+"🎯 Completa el mapa respetando las premisas.",
+"ok"
+);
+
+}
+
+document
+.getElementById("resetBtn")
+.onclick=()=>{
+
+document
+.querySelectorAll(".region")
+.forEach(r=>{
+
+if(
+!r.classList.contains(
+"fixed"
+)
+){
+
+r.style.fill=
+"#dddddd";
+
+state[r.id]=null;
+
+}
+
+});
+
+updateProgress();
+
+setStatus(
+"🔄 Colores reiniciados",
+"ok"
+);
+
+};
+
+document
+.getElementById("newBtn")
+.onclick=
+generateMap;
+
+generateMap();
+
+</script>
+
+</body>
+</html>

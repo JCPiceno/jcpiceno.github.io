@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cruzar el río</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#eef3f1;--ink:#14262b;--mute:#4d6469;--water:#6fb3c6;--bank:#b7c98a;--card:#fff;--line:#c9d6d3;--acc:#0f5f73;--accink:#fff;--bad:#b3261e;--ok:#1b7a3d;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1b1f;--ink:#e6f0ee;--mute:#9db4b8;--water:#1f5566;--bank:#3d4d2c;--card:#16272c;--line:#2b4147;--acc:#7cc7da;--accink:#0b1a1e;--bad:#ff8a80;--ok:#7bd88f}}
+:root[data-theme="dark"]{--bg:#0f1b1f;--ink:#e6f0ee;--mute:#9db4b8;--water:#1f5566;--bank:#3d4d2c;--card:#16272c;--line:#2b4147;--acc:#7cc7da;--accink:#0b1a1e;--bad:#ff8a80;--ok:#7bd88f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.45}
+main{max-width:720px;margin:0 auto;padding:20px 16px 32px}
+h1{font-size:clamp(1.8rem,6vw,2.6rem);font-weight:800;margin:0 0 4px;letter-spacing:-.02em}
+p.sub{margin:0 0 16px;color:var(--mute)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+button{font:inherit;cursor:pointer}
+.tab{padding:8px 14px;border:1.5px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink)}
+.tab[aria-pressed="true"]{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.rule{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:.95rem}
+#scene{position:relative;height:250px;border-radius:14px;overflow:hidden;border:1px solid var(--line);
+background:linear-gradient(90deg,var(--bank) 0 30%,var(--water) 30% 70%,var(--bank) 70% 100%)}
+#scene.abismo{background:linear-gradient(90deg,var(--bank) 0 30%,#1a1a22 30% 70%,var(--bank) 70% 100%)}
+#boat span{position:absolute;left:50%;margin-left:-10px;top:20px;font-size:20px}
+.ent{position:absolute;width:38px;height:38px;border:0;border-radius:50%;background:var(--card);font-size:22px;line-height:38px;padding:0;
+box-shadow:0 0 0 2px var(--line);transition:left .7s ease,top .7s ease;display:flex;align-items:center;justify-content:center}
+.ent:focus-visible,.tab:focus-visible,.act:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.ent small{position:absolute;right:-2px;bottom:-2px;font-size:10px;font-weight:800;background:var(--acc);color:var(--accink);border-radius:8px;padding:0 4px;line-height:14px}
+#boat{position:absolute;top:182px;height:26px;border-radius:4px 4px 30px 30px;background:#7a4e2d;transition:left .9s ease-in-out;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.act{padding:10px 16px;border-radius:10px;border:1.5px solid var(--acc);background:var(--card);color:var(--ink);font-weight:600}
+.act.main{background:var(--acc);color:var(--accink)}
+.act:disabled{opacity:.45;cursor:not-allowed}
+#msg{min-height:3em;margin:12px 0 0;font-weight:600}
+#msg.bad{color:var(--bad)}#msg.ok{color:var(--ok)}
+#cnt{margin-left:auto;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){.ent,#boat{transition-duration:.01s}}
+</style>
+</head>
+<body>
+<main>
+<h1>Cruzar el río</h1>
+<p class="sub">Toca un personaje para subirlo o bajarlo de la barca. Luego pulsa «Cruzar».</p>
+<div class="tabs" id="tabs"></div>
+<p class="rule" id="rule"></p>
+<div id="scene" aria-label="Escena del río"><div id="boat"></div></div>
+<div class="bar">
+<button class="act main" id="go">Cruzar</button>
+<button class="act" id="reset">Reiniciar</button>
+<button class="act" id="solve">Ver solución animada</button>
+<span id="cnt"></span>
+</div>
+<p id="msg" role="status" aria-live="polite"></p>
+</main>
+<script>
+const R=(id,e,n)=>({id,e,n,r:1});
+const PUZ={
+lobo:{name:'Lobo, cabra y col',cap:2,
+rule:'La barca lleva al granjero y a una cosa más. Sin el granjero, el lobo se come a la cabra y la cabra se come la col.',
+ents:[R('f','🧑‍🌾','Granjero'),{id:'w',e:'🐺',n:'Lobo'},{id:'g',e:'🐐',n:'Cabra'},{id:'c',e:'🥬',n:'Col'}],
+bad(s){if(s.has('f'))return null;if(s.has('w')&&s.has('g'))return'¡El lobo se comió a la cabra!';if(s.has('g')&&s.has('c'))return'¡La cabra se comió la col!';return null}},
+mis:{name:'Misioneros y caníbales',cap:2,
+rule:'Tres misioneros y tres caníbales. La barca lleva hasta 2 y todos reman. Si en una orilla hay más caníbales que misioneros (y hay al menos un misionero), se los comen.',
+ents:[...[1,2,3].map(i=>R('m'+i,'🧑‍⚕️','Misionero '+i)),...[1,2,3].map(i=>R('c'+i,'👹','Caníbal '+i))],
+bad(s){let m=0,c=0;s.forEach(i=>i[0]==='m'?m++:c++);return m>0&&c>m?'¡Hay más caníbales que misioneros!':null}},
+pares:{name:'Tres matrimonios celosos',cap:2,
+rule:'Tres matrimonios y una barca para 2. Ninguna esposa puede estar junto a otro hombre si su marido no está presente.',
+ents:[...[1,2,3].map(i=>R('h'+i,'👨','Esposo '+i)),...[1,2,3].map(i=>R('e'+i,'👩','Esposa '+i))],
+bad(s){for(const i of '123'){if(s.has('e'+i)&&!s.has('h'+i)){for(const j of '123')if(j!==i&&s.has('h'+j))return'La esposa '+i+' quedó con otro hombre sin su marido.'}}return null}},
+fam:{name:'Familia, policía y ladrón',cap:2,
+rule:'Padre, madre, dos hijos, dos hijas, un policía y un ladrón. La barca lleva 2 y solo el padre, la madre y el policía saben remar. El padre no puede quedar con las hijas sin la madre, la madre no puede quedar con los hijos sin el padre, y el ladrón no puede quedar con nadie sin el policía.',
+ents:[R('p','👨','Padre'),R('m','👩','Madre'),{id:'h1',e:'👦',n:'Hijo 1'},{id:'h2',e:'👦',n:'Hijo 2'},{id:'a1',e:'👧',n:'Hija 1'},{id:'a2',e:'👧',n:'Hija 2'},R('o','👮','Policía'),{id:'l',e:'🦹',n:'Ladrón'}],
+bad(s){const has=x=>s.has(x);
+if((has('a1')||has('a2'))&&has('p')&&!has('m'))return'El padre quedó con las hijas sin la madre.';
+if((has('h1')||has('h2'))&&has('m')&&!has('p'))return'La madre quedó con los hijos sin el padre.';
+if(has('l')&&s.size>1&&!has('o'))return'¡El ladrón quedó con alguien sin el policía!';return null}},
+luz:{name:'Puente y linterna',cap:2,time:17,theme:'abismo',lamp:1,
+rule:'Cuatro personas cruzan un puente de noche con una sola linterna. Pasan hasta 2 a la vez, al ritmo del más lento, y la linterna debe volver con alguien. Tienen 17 minutos.',
+ents:[[1,'👦'],[2,'👩'],[5,'👨'],[10,'👴']].map(([t,e])=>({id:'t'+t,e,n:'Persona de '+t+' min',r:1,t,tag:''+t})),
+bad:()=>null},
+pes:{name:'Soldados y niños',cap:2,wmax:80,
+rule:'Dos soldados (80 kg cada uno) y dos niños (40 kg cada uno) con una barca que aguanta 80 kg. Todos saben remar.',
+ents:[...[1,2].map(i=>({id:'s'+i,e:'💂',n:'Soldado '+i,r:1,w:80,tag:'80'})),...[1,2].map(i=>({id:'n'+i,e:'🧒',n:'Niño '+i,r:1,w:40,tag:'40'}))],
+bad:()=>null}
+};
+const $=q=>document.querySelector(q),scene=$('#scene'),boatEl=$('#boat'),msg=$('#msg');
+let key='lobo',P,loc,boat,moves,clock=0,over,busy,run=0,els={};
+const sleep=t=>new Promise(r=>setTimeout(r,t));
+function setMsg(t,c){msg.textContent=t;msg.className=c||''}
+function load(k){
+run++;key=k;P=PUZ[k];busy=false;over=false;boat=0;moves=0;clock=0;loc={};scene.className=P.theme||'';boatEl.innerHTML=P.lamp?'<span>🔦</span>':'';
+scene.querySelectorAll('.ent').forEach(n=>n.remove());els={};
+P.ents.forEach(en=>{loc[en.id]='L';const b=document.createElement('button');b.className='ent';b.title=en.n;b.setAttribute('aria-label',en.n);
+b.innerHTML=en.e+(en.tag||/\d$/.test(en.n)?'<small>'+(en.tag||en.n.slice(-1))+'</small>':'');b.onclick=()=>tap(en.id);scene.appendChild(b);els[en.id]=b});
+$('#rule').textContent=P.rule;
+document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-pressed',t.dataset.k===k));
+setMsg('Lleva a todos a la orilla derecha.');layout()}
+function layout(){
+const W=scene.clientWidth,bw=P.cap*42+22,bankW=.3*W,cols=Math.max(1,Math.floor((bankW-4)/40));
+const bx=boat===0?.3*W+6:.7*W-bw-6;boatEl.style.width=bw+'px';boatEl.style.left=bx+'px';
+let ci={L:0,R:0,B:0};
+P.ents.forEach(en=>{const s=loc[en.id],i=ci[s]++,el=els[en.id];let x,y;
+if(s==='B'){x=bx+12+i*42;y=148}else{x=(s==='L'?4:W-bankW+4)+(i%cols)*40;y=24+Math.floor(i/cols)*50}
+el.style.left=x+'px';el.style.top=y+'px'});
+const n=P.ents.filter(e=>loc[e.id]==='B').length;
+$('#go').disabled=busy||over||n===0||!P.ents.some(e=>loc[e.id]==='B'&&e.r);
+$('#cnt').textContent=P.time?'Tiempo: '+clock+' / '+P.time+' min':'Cruces: '+moves}
+const fits=ids=>ids.length<=P.cap&&(!P.wmax||ids.reduce((a,i)=>a+P.ents.find(e=>e.id===i).w,0)<=P.wmax);
+function tap(id){if(busy||over)return;const s=loc[id],side=boat?'R':'L';
+if(s==='B')loc[id]=side;else if(s===side&&fits([...P.ents.filter(e=>loc[e.id]==='B').map(e=>e.id),id]))loc[id]='B';layout()}
+function banks(){const L=new Set(),Rr=new Set();P.ents.forEach(e=>{const s=loc[e.id];if(s==='L'||(s==='B'&&boat===0))L.add(e.id);if(s==='R'||(s==='B'&&boat===1))Rr.add(e.id)});return[L,Rr]}
+async function cross(){busy=true;layout();if(P.time)clock+=Math.max(...P.ents.filter(e=>loc[e.id]==='B').map(e=>e.t));boat^=1;moves++;layout();$('#go').disabled=true;await sleep(1000);
+const[L,Rr]=banks(),why=P.bad(L)||P.bad(Rr);
+if(P.time&&clock>P.time){over=true;setMsg('¡Se acabó el tiempo! Llevan '+clock+' min y solo había '+P.time+'. Reinicia para intentarlo de nuevo.','bad')}
+else if(why){over=true;setMsg(why+' Reinicia para intentarlo de nuevo.','bad')}
+else if(P.ents.every(e=>loc[e.id]==='R'||(loc[e.id]==='B'&&boat===1))){over=true;setMsg('¡Lo lograste en '+moves+' cruces'+(P.time?' y '+clock+' min':'')+'!','ok')}
+busy=false;layout()}
+function solve(){const n=P.ents.length,full=(1<<n)-1;
+const sets=m=>{const L=new Set(),Rr=new Set();P.ents.forEach((e,i)=>(m>>i&1?Rr:L).add(e.id));return[L,Rr]};
+const ok=m=>{const[L,Rr]=sets(m);return!P.bad(L)&&!P.bad(Rr)};
+const seen=new Map([[0,null]]),dist=new Map([[0,0]]),q=[[0,0,0]];
+while(q.length){q.sort((a,c)=>a[0]-c[0]);const[d,m,b]=q.shift(),k=m*2+b;if(d>dist.get(k))continue;if(m===full&&b===1){const path=[];let c=k;while(seen.get(c)){const p=seen.get(c);path.unshift(p.mv);c=p.from}return path}
+const idx=[];P.ents.forEach((e,i)=>{if((m>>i&1)===b)idx.push(i)});
+const subs=[];for(let a=0;a<idx.length;a++){subs.push([idx[a]]);if(P.cap>1)for(let c=a+1;c<idx.length;c++)subs.push([idx[a],idx[c]])}
+for(const s of subs){if(!s.some(i=>P.ents[i].r)||!fits(s.map(i=>P.ents[i].id)))continue;let nm=m;s.forEach(i=>nm^=1<<i);const nb=b^1,nk=nm*2+nb;
+const nd=d+(P.time?Math.max(...s.map(i=>P.ents[i].t)):1);if(!ok(nm)||(dist.has(nk)&&dist.get(nk)<=nd))continue;dist.set(nk,nd);seen.set(nk,{from:k,mv:s.map(i=>P.ents[i].id)});q.push([nd,nm,nb])}}
+return null}
+async function play(){load(key);const my=run,path=solve();if(!path){setMsg('No encontré solución.','bad');return}
+busy=true;layout();
+for(const mv of path){const side=boat?'R':'L';
+setMsg('Cruzan: '+mv.map(id=>P.ents.find(e=>e.id===id).n).join(' y ')+(boat?' ←':' →'));
+for(const id of mv){loc[id]='B';layout();await sleep(450);if(my!==run)return}
+if(P.time)clock+=Math.max(...mv.map(id=>P.ents.find(e=>e.id===id).t));boat^=1;moves++;layout();await sleep(1200);if(my!==run)return;
+for(const id of mv){loc[id]=boat?'R':'L';layout();await sleep(350);if(my!==run)return}
+await sleep(250)}
+busy=false;over=true;setMsg('Solución completa en '+moves+' cruces'+(P.time?' y '+clock+' min':'')+'. Pulsa «Reiniciar» para probar tú.','ok');layout()}
+Object.entries(PUZ).forEach(([k,p])=>{const b=document.createElement('button');b.className='tab';b.dataset.k=k;b.textContent=p.name;b.onclick=()=>load(k);$('#tabs').appendChild(b)});
+$('#go').onclick=cross;$('#reset').onclick=()=>load(key);$('#solve').onclick=play;
+addEventListener('resize',()=>P&&layout());
+load('lobo');
+</script>
+</body>
+</html>
