@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sin pies ni cabeza: problemas nuevos</title>
+<style>
+:root{--bg:#f1ede8;--surface:#fff;--ink:#2a1d17;--muted:#6f5f55;--line:#d6c8bc;--sel:#1f6fe0;--ok:#1f9d55;--tile:#cf9070;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1613;--surface:#2a201b;--ink:#f3e9e1;--muted:#b8a699;--line:#45362d;--sel:#6aa5ff;--ok:#3ddc84;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1c1613;--surface:#2a201b;--ink:#f3e9e1;--muted:#b8a699;--line:#45362d;--sel:#6aa5ff;--ok:#3ddc84;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(1.6rem,4vw,2.4rem);margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 14px;line-height:1.4}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+button,select{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:9px 14px;background:var(--surface);color:var(--ink);font-weight:700}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+.info{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-weight:700}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--line);padding:6px;border-radius:14px;touch-action:manipulation}
+.cell{padding:0;border:3px solid transparent;border-radius:8px;background:var(--tile);aspect-ratio:1;line-height:0;overflow:hidden}
+.cell svg{width:100%;height:100%;display:block;transition:transform .2s}
+.cell.sel{border-color:var(--sel);box-shadow:0 0 0 2px var(--sel)}
+.win{margin-top:14px;padding:12px 16px;border:2px solid var(--ok);border-radius:12px;font-weight:700;font-size:1.15rem}
+.help{color:var(--muted);margin-top:14px;font-size:.95rem;line-height:1.5}
+</style>
+</head>
+<body>
+<main>
+<h1>Sin pies ni cabeza</h1>
+<p class="sub">Ordena las 9 fichas en un cuadrado de 3×3. Cada escudo debe quedar junto a la franja de su mismo color y símbolo.</p>
+<div class="bar">
+<select id="level" aria-label="Nivel">
+<option value="1">Fácil</option><option value="2" selected>Medio</option><option value="3">Difícil</option>
+</select>
+<button id="new" class="main" type="button">Problema nuevo</button>
+<button id="rot" type="button" disabled>Girar ficha</button>
+<button id="peek" type="button">Mostrar solución</button>
+<button id="theme" type="button" aria-label="Cambiar entre modo claro y oscuro">Claro/oscuro</button>
+</div>
+<div class="info"><span id="lvl"></span><span id="count" role="status"></span><span id="mv"></span></div>
+<div class="board" id="board"></div>
+<div id="win"></div>
+<p class="help" id="help"></p>
+</main>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<path id="sT" d="M-6 8V-2H-7V-8H-4V-5H-2V-8H2V-5H4V-8H7V-2H6V8Z"/>
+<path id="sH" d="M0 8C-12 -2-8-9-3-8C-1-7.5 0-6 0-5C0-6 1-7.5 3-8C8-9 12-2 0 8Z"/>
+<path id="sF" d="M0-9C-3-5-3-1 0 2C3-1 3-5 0-9ZM-8-2C-8-7-3-6-2 0C-4 2-7 2-8-2ZM8-2C8-7 3-6 2 0C4 2 7 2 8-2ZM-5 4H5V6H-5ZM-1.5 2H1.5V9H-1.5Z"/>
+<path id="sC" d="M-8 7L-9-6L-4-1L0-8L4-1L9-6L8 7Z"/>
+<path id="sS" d="M0-9L2.6-3.1L8.6-2.8L4.2 1.4L5.3 7.3L0 4.4L-5.3 7.3L-4.2 1.4L-8.6-2.8L-2.6-3.1Z"/>
+</defs>
+</svg>
+
+<script>
+(function(){
+var COL={T:["#b3261e","#7a1414"],H:["#1f5fd6","#0b1f8a"],C:["#1f6a3a","#0e3b1e"],F:["#7b1e5a","#6b1a50"],S:["#0f7c83","#0a4f54"]};
+var ORDER=["T","H","C","F","S"];
+var LEVELS={1:{n:3,rot:false,name:"Fácil",help:"Las fichas ya están bien orientadas: solo hay que cambiarlas de sitio. Toca una ficha y luego otra para intercambiarlas."},
+2:{n:4,rot:true,name:"Medio",help:"Toca una ficha para elegirla y otra para intercambiarlas. Toca la elegida de nuevo, o usa «Girar ficha», para girarla un cuarto de vuelta."},
+3:{n:5,rot:true,name:"Difícil",help:"Cinco símbolos y una única solución (salvo girar todo el cuadrado). Toca para elegir, intercambiar y girar fichas."}};
+var tiles=[],cells=[],sel=-1,peek=false,saved=null,moves=0,lv=2;
+var $=function(i){return document.getElementById(i)};
+var rnd=function(n){return Math.floor(Math.random()*n)};
+
+function rotEdges(e,k){for(var i=0;i<((k%4)+4)%4;i++)e=[e[3],e[0],e[1],e[2]];return e}
+function okPair(a,b){return a[1]===b[1]&&a[0]!==b[0]}
+
+/* ---------- generación ---------- */
+function makeTiles(n){
+  var syms=ORDER.slice(0,n),t=[],i,r,c;
+  function pick(){return (rnd(2)?"s":"b")+syms[rnd(n)]}
+  function opp(e){return (e[0]==="s"?"b":"s")+e[1]}
+  for(i=0;i<9;i++)t.push([pick(),pick(),pick(),pick()]); // top,right,bottom,left (los bordes exteriores quedan al azar)
+  for(r=0;r<3;r++)for(c=0;c<3;c++){
+    i=r*3+c;
+    if(c<2){var e=pick();t[i][1]=e;t[i+1][3]=opp(e)}
+    if(r<2){var f=pick();t[i][2]=f;t[i+3][0]=opp(f)}
+  }
+  return t;
+}
+function countSolutions(t,canRot,cap){
+  var found=0,used=[],grid=[];
+  function go(p){
+    if(found>cap)return;
+    if(p===9){found++;return}
+    var r=Math.floor(p/3),c=p%3,i,k;
+    for(i=0;i<9;i++){
+      if(used[i])continue;
+      for(k=0;k<(canRot?4:1);k++){
+        var e=rotEdges(t[i],k);
+        if(c>0&&!okPair(grid[p-1][1],e[3]))continue;
+        if(r>0&&!okPair(grid[p-3][2],e[0]))continue;
+        used[i]=true;grid[p]=e;go(p+1);used[i]=false;
+      }
+    }
+  }
+  go(0);return found;
+}
+function generate(level){
+  var L=LEVELS[level],t,tries=0;
+  do{
+    t=makeTiles(L.n);tries++;
+    var s=countSolutions(t,L.rot,level===3?4:20);
+    var good=level===1?s>=1&&s<=1:level===2?s>=4&&s<=16:s>=1&&s<=4;
+    if(level===1&&!good)good=false;
+  }while(!good&&tries<3000);
+  return t;
+}
+function newGame(){
+  lv=parseInt($("level").value,10);
+  tiles=generate(lv);
+  var ids=[0,1,2,3,4,5,6,7,8],i,j,x;
+  do{
+    for(i=8;i>0;i--){j=rnd(i+1);x=ids[i];ids[i]=ids[j];ids[j]=x}
+    cells=ids.map(function(id){return {id:id,rot:LEVELS[lv].rot?rnd(4):0}});
+  }while(matches()===12);
+  sel=-1;peek=false;saved=null;moves=0;
+  $("peek").textContent="Mostrar solución";
+  $("help").textContent=LEVELS[lv].help;
+  render();
+}
+
+/* ---------- dibujo ---------- */
+function edgeSVG(code){
+  var kind=code[0],sym=code[1],c=COL[sym];
+  if(kind==="s")
+    return '<path d="M20 0H80Q77 22 50 40Q23 22 20 0Z" fill="#fbf4fb" stroke="'+c[0]+'" stroke-width="4"/>'+
+           '<use href="#s'+sym+'" transform="translate(50 15) scale(.95)" fill="'+c[1]+'"/>';
+  return '<path d="M22 0H78V24Q78 28 74 28H26Q22 28 22 24Z" fill="'+c[0]+'"/>'+
+         '<use href="#s'+sym+'" transform="translate(37 13) scale(.8)" fill="#f5d000"/>'+
+         '<use href="#s'+sym+'" transform="translate(63 13) scale(.8)" fill="#f5d000"/>';
+}
+function tileSVG(id,rot){
+  var e=tiles[id],g="";
+  for(var i=0;i<4;i++)g+='<g transform="rotate('+(i*90)+' 50 50)">'+edgeSVG(e[i])+'</g>';
+  return '<svg viewBox="0 0 100 100" style="transform:rotate('+(rot*90)+'deg)" aria-hidden="true">'+g+'</svg>';
+}
+function edgesAt(i){return rotEdges(tiles[cells[i].id],cells[i].rot)}
+function matches(){
+  var n=0,r,c,i;
+  for(r=0;r<3;r++)for(c=0;c<3;c++){
+    i=r*3+c;
+    if(c<2&&okPair(edgesAt(i)[1],edgesAt(i+1)[3]))n++;
+    if(r<2&&okPair(edgesAt(i)[2],edgesAt(i+3)[0]))n++;
+  }
+  return n;
+}
+function render(){
+  var b=$("board");b.innerHTML="";
+  cells.forEach(function(c,i){
+    var d=document.createElement("button");
+    d.type="button";d.className="cell"+(i===sel?" sel":"");
+    d.setAttribute("aria-label","Ficha fila "+(Math.floor(i/3)+1)+", columna "+(i%3+1));
+    d.innerHTML=tileSVG(c.id,c.rot);
+    d.addEventListener("click",function(){tap(i)});
+    b.appendChild(d);
+  });
+  var n=matches();
+  $("lvl").textContent="Nivel "+LEVELS[lv].name;
+  $("count").textContent="Uniones: "+n+" de 12";
+  $("mv").textContent="Movimientos: "+moves;
+  $("rot").disabled=sel<0||!LEVELS[lv].rot||peek;
+  $("win").innerHTML=(n===12&&!peek)?'<div class="win">¡Resuelto en '+moves+' movimientos! Pulsa «Problema nuevo» para seguir.</div>':"";
+}
+function turn(i){cells[i].rot=(cells[i].rot+1)%4;moves++}
+function tap(i){
+  if(peek||matches()===12)return;
+  if(sel<0)sel=i;
+  else if(sel===i){if(LEVELS[lv].rot)turn(i);else sel=-1}
+  else{var t=cells[sel];cells[sel]=cells[i];cells[i]=t;sel=-1;moves++}
+  render();
+}
+$("new").addEventListener("click",newGame);
+$("level").addEventListener("change",newGame);
+$("rot").addEventListener("click",function(){if(sel>=0&&LEVELS[lv].rot){turn(sel);render()}});
+$("peek").addEventListener("click",function(){
+  if(!peek){
+    saved=cells;
+    cells=[0,1,2,3,4,5,6,7,8].map(function(id){return {id:id,rot:0}});
+    peek=true;sel=-1;$("peek").textContent="Volver a mi tablero";
+  }else{cells=saved;peek=false;$("peek").textContent="Mostrar solución"}
+  render();
+});
+document.addEventListener("keydown",function(e){if((e.key==="r"||e.key==="R")&&sel>=0&&LEVELS[lv].rot&&!peek){turn(sel);render()}});
+$("theme").addEventListener("click",function(){
+  var r=document.documentElement,dark=r.getAttribute("data-theme")==="dark"||(!r.getAttribute("data-theme")&&matchMedia("(prefers-color-scheme: dark)").matches);
+  r.setAttribute("data-theme",dark?"light":"dark");
+});
+newGame();
+})();
+</script>
+</body>
+</html>
